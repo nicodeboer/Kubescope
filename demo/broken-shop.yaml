@@ -1,10 +1,10 @@
-# Oefenscenario: een kleine "shop" met drie bewuste fouten.
+# Practice scenario: a small "shop" with three deliberate mistakes.
 #   kubectl apply -f demo/broken-shop.yaml
-# Open daarna namespace "shop" in Kubescope en zoek de rode randen:
-#   1. Service "web" heeft een typfout in de selector (app: wbe)
-#   2. Ingress routeert /api naar Service "api", die niet bestaat
-#   3. Deployment "web" verwijst naar ConfigMap "web-config", die ontbreekt
-# Bonus: de image-tag van "worker" bestaat niet -> ImagePullBackOff.
+# Then open namespace "shop" in Kubescope and look for the red borders:
+#   1. Service "web" has a typo in its selector (app: wbe)
+#   2. The Ingress routes /api to Service "api", which does not exist
+#   3. Deployment "web" mounts ConfigMap "web-config", which is missing
+# Bonus: the image tag of "worker" does not exist -> ImagePullBackOff.
 apiVersion: v1
 kind: Namespace
 metadata:

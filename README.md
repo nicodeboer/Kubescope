@@ -1,70 +1,70 @@
 # Kubescope
 
-Een desktop-UI voor Kubernetes die je niet alleen laat zien **wat** er draait, maar ook **waarom** dingen met elkaar verbonden zijn en hoe je hetzelfde met `kubectl` doet.
+A desktop UI for Kubernetes that shows you not only **what** is running, but also **why** things are connected, and how to do the same with `kubectl`.
 
 ![Kubescope](docs/screenshot.png)
 
-Gebouwd met [Wails v2](https://wails.io): Go-backend (client-go) + Vue 3/TypeScript-frontend in één native binary.
+Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/TypeScript frontend in one native binary.
 
-## Wat zit er in dit skelet
+## Features
 
-- **Contexten en namespaces** uit je eigen kubeconfig (`KUBECONFIG` of `~/.kube/config`). Kubescope slaat zelf geen credentials op.
-- **Live relatiegrafiek** per namespace, via informers (watch), gedebounced naar de UI:
+- **Contexts and namespaces** from your own kubeconfig (`KUBECONFIG` or `~/.kube/config`). Kubescope stores no credentials of its own.
+- **Live relationship graph** per namespace, driven by informers (watch) and debounced to the UI:
   - `owns`: ownerReferences (Deployment → ReplicaSet → Pod)
-  - `selects`: Service-selector → Pods
+  - `selects`: Service selector → Pods
   - `routes`: Ingress → Service
   - `mounts` / `env`: Pod → ConfigMap / Secret / PVC
-  - `runs as`: Pod → ServiceAccount (standaard verborgen, aan te zetten met de `SA`-chip)
-- **Diagnose op de nodes**: selectors die niets matchen (met "bijna-match"-detectie voor typfouten), verwijzingen naar objecten die niet bestaan, ImagePullBackOff/CrashLoopBackOff/OOMKilled en pods die niet gescheduled zijn.
-- **Detailpaneel**: uitleg per kind (wat is het, welke velden doen ertoe, valkuilen), labels, de bijbehorende `kubectl`-commando's (klik = kopiëren), events en YAML.
-- **Hele keten oplichten**: selecteer een object en alles waar het deel van uitmaakt licht op, van Ingress tot ConfigMap. De richting van de pijlen wordt gevolgd (met Pods als draaipunt), zodat een gedeelde Secret of ServiceAccount niet de hele namespace laat oplichten. Met **Direct** zie je alleen de directe buren.
-- Klik op een **lijn** om te zien waarom twee objecten verbonden zijn (bijv. `spec.selector app=web matches the pod's labels`).
-- **Read-only**: er wordt niets in het cluster gewijzigd. Secrets worden alleen als metadata geladen (metadata-informer), nooit met waarden.
+  - `runs as`: Pod → ServiceAccount (hidden by default, toggle with the `SA` chip)
+- **Diagnostics on the nodes**: selectors that match nothing (with near-miss detection for typos), references to objects that do not exist, ImagePullBackOff/CrashLoopBackOff/OOMKilled, and pods that cannot be scheduled.
+- **Details panel**: a plain-language explanation per kind (what it is, which fields matter, common pitfalls), labels, the matching `kubectl` commands (click to copy), events and YAML.
+- **Highlight the whole chain**: select an object and everything it is part of lights up, from Ingress to ConfigMap. The arrows are followed in their direction (with Pods as the pivot), so a shared Secret or ServiceAccount does not light up the entire namespace. **Direct** shows only the immediate neighbours.
+- Click a **line** to see why two objects are related (e.g. `spec.selector app=web matches the pod's labels`).
+- **Read-only**: nothing in the cluster is changed. Secrets are loaded as metadata only (metadata informer), never with their values.
 
-## Structuur
+## Project layout
 
 ```
-main.go, app.go           Wails-app en gebonden methodes (Contexts, Connect, Graph, Details)
-internal/graph            Relatie-engine: pure functie, objecten in → nodes/edges + waarschuwingen uit
-internal/kube             kubeconfig, informers, events, YAML uit de cache
-internal/explain          Uitleg per kind en kubectl-equivalenten
-frontend/src              Vue 3 + Vue Flow (grafiek) + dagre (layout); lib/chain.ts = ketenlogica
-demo/broken-shop.yaml     Oefenscenario met bewuste fouten
+main.go, app.go           Wails app and bound methods (Contexts, Connect, Graph, Details)
+internal/graph            Relationship engine: pure function, objects in → nodes/edges + warnings out
+internal/kube             kubeconfig, informers, events, YAML from the cache
+internal/explain          Explanations per kind and kubectl equivalents
+frontend/src              Vue 3 + Vue Flow (graph) + dagre (layout); lib/chain.ts = chain logic
+demo/broken-shop.yaml     Practice scenario with deliberate mistakes
 ```
 
-## Vereisten
+## Requirements
 
-- Go 1.24+ (go.mod vraagt 1.26; met `GOTOOLCHAIN=auto` wordt die automatisch gedownload)
+- Go 1.24+ (go.mod asks for 1.26; with `GOTOOLCHAIN=auto` it is downloaded automatically)
 - Node 20+
 - Wails CLI: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
-- Linux: `libgtk-3-dev` en `libwebkit2gtk-4.1-dev` (zie `wails doctor`). macOS/Windows: niets extra.
+- Linux: `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` (see `wails doctor`). macOS/Windows: nothing extra.
 
-## Draaien
+## Running
 
 ```bash
 wails dev                       # macOS / Windows
-wails dev -tags webkit2_41      # Linux met webkit2gtk 4.1 (Ubuntu 24.04+, Debian 13)
+wails dev -tags webkit2_41      # Linux with webkit2gtk 4.1 (Ubuntu 24.04+, Debian 13)
 ```
 
-In dev-modus kun je ook in je browser werken op http://localhost:34115 (Vue devtools werken dan gewoon).
+In dev mode you can also use your browser at http://localhost:34115 (Vue devtools work there).
 
-Bouwen:
+Building:
 
 ```bash
-wails build                     # resultaat in build/bin/
+wails build                     # output in build/bin/
 wails build -tags webkit2_41    # Linux
 ```
 
 Tests:
 
 ```bash
-go test ./...                  # relatie-engine, kubectl-uitleg
-(cd frontend && npm test)      # ketenlogica (vitest)
+go test ./...                  # relationship engine, kubectl explanations
+(cd frontend && npm test)      # chain logic (vitest)
 ```
 
-## Oefenen
+## Practice
 
-Met een lokaal cluster (kind, k3d, minikube of Docker Desktop):
+With a local cluster (kind, k3d, minikube or Docker Desktop):
 
 ```bash
 kind create cluster
@@ -72,13 +72,13 @@ kubectl apply -f demo/broken-shop.yaml
 wails dev
 ```
 
-Kies namespace `shop` en zoek de rode randen. De fouten staan bovenin `demo/broken-shop.yaml` beschreven. Herstel ze met `kubectl` en kijk hoe de grafiek live bijwerkt.
+Pick namespace `shop` and look for the red borders. The mistakes are described at the top of `demo/broken-shop.yaml`. Fix them with `kubectl` and watch the graph update live.
 
-## Volgende stappen
+## Roadmap
 
-1. Schrijfacties (scale, rollout restart) met server-side dry-run → diff → bevestigen, en productie-contexten markeren
-2. Logs streamen (xterm.js) en exec
-3. Tijdlijn van events en rollouts per workload
-4. Veldbeschrijvingen live uit het OpenAPI-schema van het cluster (werkt dan ook voor CRD's)
-5. RBAC-verkenner ("wat mag deze ServiceAccount?") via `SelfSubjectAccessReview`
-6. Jobs/CronJobs, HPA's, NetworkPolicies en EndpointSlices in de grafiek
+1. Write actions (scale, rollout restart) with a server-side dry-run → diff → confirm, and marking production contexts
+2. Log streaming (xterm.js) and exec
+3. Timeline of events and rollouts per workload
+4. Field descriptions live from the cluster's OpenAPI schema (so CRDs work too)
+5. RBAC explorer ("what may this ServiceAccount do?") via `SelfSubjectAccessReview`
+6. Jobs/CronJobs, HPAs, NetworkPolicies and EndpointSlices in the graph
