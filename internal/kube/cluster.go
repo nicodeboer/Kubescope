@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/metadata"
@@ -63,6 +64,8 @@ func restConfig(contextName string) (*rest.Config, error) {
 type Cluster struct {
 	Context string
 	client  kubernetes.Interface
+	dynamic dynamic.Interface
+	plans   planStore
 	factory informers.SharedInformerFactory
 	meta    metadatainformer.SharedInformerFactory
 	cancel  context.CancelFunc
@@ -84,6 +87,10 @@ func Connect(ctx context.Context, contextName string, onChange func()) (*Cluster
 	if err != nil {
 		return nil, err
 	}
+	dyn, err := dynamic.NewForConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
 	metaClient, err := metadata.NewForConfig(cfg)
 	if err != nil {
 		return nil, err
@@ -97,6 +104,7 @@ func Connect(ctx context.Context, contextName string, onChange func()) (*Cluster
 	c := &Cluster{
 		Context: contextName,
 		client:  client,
+		dynamic: dyn,
 		factory: informers.NewSharedInformerFactory(client, 10*time.Minute),
 		// Secrets: metadata only. Kubescope never downloads secret values.
 		meta:   metadatainformer.NewSharedInformerFactory(metaClient, 10*time.Minute),

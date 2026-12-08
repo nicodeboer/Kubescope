@@ -19,12 +19,14 @@ const EventGraphChanged = "graph:changed"
 // App is bound to the frontend: every exported method becomes a typed
 // function in frontend/wailsjs/go/main/App.
 //
-// Everything here is read-only for now. Write actions will go through a
-// server-side dry-run + diff first.
+// The app is read-only until the user enables writes for the current
+// connection. Every write is planned first (server-side dry-run + diff) and
+// then applied exactly as reviewed.
 type App struct {
-	ctx     context.Context
-	mu      sync.Mutex
-	cluster *kube.Cluster
+	ctx           context.Context
+	mu            sync.Mutex
+	cluster       *kube.Cluster
+	writesEnabled bool
 
 	// One log stream at a time: starting a new one stops the previous.
 	logMu     sync.Mutex
@@ -63,6 +65,8 @@ func (a *App) Contexts() ([]kube.ContextInfo, error) { return kube.Contexts() }
 type ConnectResult struct {
 	Context    string   `json:"context"`
 	Namespaces []string `json:"namespaces"`
+	// Production is true when the context name looks like production.
+	Production bool `json:"production"`
 }
 
 // Connect switches to a kubeconfig context and starts watching it.
@@ -79,10 +83,11 @@ func (a *App) Connect(contextName string) (ConnectResult, error) {
 		a.cluster.Close()
 	}
 	a.cluster = c
+	a.writesEnabled = false // every new connection starts read-only
 	a.mu.Unlock()
 
 	ns, err := c.Namespaces()
-	return ConnectResult{Context: contextName, Namespaces: ns}, err
+	return ConnectResult{Context: contextName, Namespaces: ns, Production: kube.LooksLikeProduction(contextName)}, err
 }
 
 // Namespaces lists namespaces of the connected cluster.
@@ -111,6 +116,8 @@ type Details struct {
 	YAML     string            `json:"yaml"`
 	// Containers is only set for pods: the choices for the log viewer.
 	Containers []string `json:"containers"`
+	// Actions the UI may offer for this kind ("scale", "restart").
+	Actions []string `json:"actions"`
 }
 
 // Details explains an object: what its kind is, its YAML, recent events
@@ -120,6 +127,7 @@ func (a *App) Details(kind, namespace, name string) (Details, error) {
 		Info:     explain.Kind(kind),
 		Commands: explain.Commands(kind, namespace, name),
 		Events:   []kube.Event{},
+		Actions:  kube.AllowedActions(kind),
 	}
 	c, err := a.current()
 	if err != nil {
@@ -199,4 +207,49 @@ func (a *App) StopLogs() {
 		a.logCancel()
 		a.logCancel = nil
 	}
+}
+
+// SetWritesEnabled switches write actions on or off for the current
+// connection. Connecting to a context always switches them off again.
+func (a *App) SetWritesEnabled(on bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cluster == nil {
+		return errNotConnected
+	}
+	a.writesEnabled = on
+	return nil
+}
+
+var errReadOnly = errors.New("Kubescope is read-only: enable writes first")
+
+func (a *App) writableCluster() (*kube.Cluster, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cluster == nil {
+		return nil, errNotConnected
+	}
+	if !a.writesEnabled {
+		return nil, errReadOnly
+	}
+	return a.cluster, nil
+}
+
+// PlanAction dry-runs a change on the API server and returns the diff, the
+// kubectl equivalent and warnings. Nothing is changed yet.
+func (a *App) PlanAction(action kube.Action) (kube.Plan, error) {
+	c, err := a.writableCluster()
+	if err != nil {
+		return kube.Plan{}, err
+	}
+	return c.PlanAction(a.ctx, action)
+}
+
+// ApplyPlan applies a reviewed plan, exactly as it was dry-run.
+func (a *App) ApplyPlan(planID string) error {
+	c, err := a.writableCluster()
+	if err != nil {
+		return err
+	}
+	return c.ApplyPlan(a.ctx, planID)
 }

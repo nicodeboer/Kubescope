@@ -2,11 +2,20 @@
 import { computed, ref, watch } from 'vue'
 import { Details } from '../../wailsjs/go/main/App'
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
-import type { graph, main } from '../../wailsjs/go/models'
+import { kube, type graph, type main } from '../../wailsjs/go/models'
+import { PlanAction } from '../../wailsjs/go/main/App'
 import { edgeStyle, styleFor } from '../lib/kinds'
 import LogsView from './LogsView.vue'
+import ActionDialog from './ActionDialog.vue'
 
-const props = defineProps<{ node: graph.Node | null; edge: graph.Edge | null; nodesById: Map<string, graph.Node>; version: number }>()
+const props = defineProps<{
+  node: graph.Node | null
+  edge: graph.Edge | null
+  nodesById: Map<string, graph.Node>
+  version: number
+  writesEnabled: boolean
+}>()
+const emit = defineEmits<{ applied: [summary: string] }>()
 
 const details = ref<main.Details | null>(null)
 // Which node `details` belongs to: while a new node loads, the old details
@@ -40,6 +49,39 @@ watch(() => props.node?.id, () => {
 }, { immediate: true })
 // Keep events/YAML fresh while the cluster changes.
 watch(() => props.version, load)
+
+// Write actions: always planned (dry-run) first, applied from the dialog.
+const replicas = ref(1)
+const planning = ref('')
+const actionError = ref('')
+const pending = ref<{ action: kube.Action; plan: kube.Plan } | null>(null)
+
+watch(() => props.node?.id, () => {
+  actionError.value = ''
+  const m = props.node?.status?.match(/\/(\d+)/) // "1/3 ready" -> desired 3
+  replicas.value = m ? Number(m[1]) : 1
+}, { immediate: true })
+
+async function review(type: 'scale' | 'restart') {
+  if (!props.node) return
+  const action = kube.Action.createFrom({
+    type, kind: props.node.kind, namespace: props.node.namespace, name: props.node.name, replicas: replicas.value,
+  })
+  planning.value = type
+  actionError.value = ''
+  try {
+    pending.value = { action, plan: await PlanAction(action) }
+  } catch (e) {
+    actionError.value = String(e)
+  } finally {
+    planning.value = ''
+  }
+}
+
+function applied(summary: string) {
+  pending.value = null
+  emit('applied', summary)
+}
 
 async function copy(text: string) {
   await ClipboardSetText(text)
@@ -91,6 +133,23 @@ function label(id: string) {
       <p v-if="error" class="warning error">{{ error }}</p>
 
       <template v-if="details">
+        <section v-if="details.actions.length && !node.missing" class="actions">
+          <h3>Change</h3>
+          <p v-if="!writesEnabled" class="muted">Read-only. Enable writes in the header to scale or restart.</p>
+          <template v-else>
+            <div v-if="details.actions.includes('scale')" class="row">
+              <label>Replicas <input v-model.number="replicas" type="number" min="0" max="100" /></label>
+              <button :disabled="!!planning" @click="review('scale')">{{ planning === 'scale' ? 'Dry-run…' : 'Review scale…' }}</button>
+            </div>
+            <div v-if="details.actions.includes('restart')" class="row">
+              <span class="muted">Replace all pods, one by one</span>
+              <button :disabled="!!planning" @click="review('restart')">{{ planning === 'restart' ? 'Dry-run…' : 'Review restart…' }}</button>
+            </div>
+            <p class="muted small">Every change is dry-run on the API server first: you see the diff and the kubectl command before anything happens.</p>
+          </template>
+          <p v-if="actionError" class="warning error">{{ actionError }}</p>
+        </section>
+
         <section>
           <h3>What is a {{ node.kind }}?</h3>
           <p>{{ details.info.summary }}</p>
@@ -142,6 +201,7 @@ function label(id: string) {
         Click a line to see <em>why</em> two resources are related.</p>
       <p class="muted">A red border means something is wrong; a dashed box is referenced but does not exist.</p>
     </template>
+    <ActionDialog v-if="pending" :action="pending.action" :plan="pending.plan" @close="pending = null" @applied="applied" />
   </aside>
 </template>
 
@@ -168,5 +228,9 @@ section, .title, .tabs, h2, p, ul { flex-shrink: 0; }
 .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); padding: 6px 10px; }
 .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 .logs-wrap { flex: 1; min-height: 0; padding-top: 8px; }
+section.actions .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+section.actions input { width: 70px; margin-left: 6px; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+section.actions label { color: var(--muted); }
+.small { font-size: 12px; }
 pre { background: #0b1222; padding: 10px; border-radius: 6px; overflow-x: auto; }
 </style>

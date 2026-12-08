@@ -4,6 +4,8 @@ import {main} from '../models';
 import {kube} from '../models';
 import {graph} from '../models';
 
+export function ApplyPlan(arg1:string):Promise<void>;
+
 export function Connect(arg1:string):Promise<main.ConnectResult>;
 
 export function Contexts():Promise<Array<kube.ContextInfo>>;
@@ -13,6 +15,10 @@ export function Details(arg1:string,arg2:string,arg3:string):Promise<main.Detail
 export function Graph(arg1:string):Promise<graph.Graph>;
 
 export function Namespaces():Promise<Array<string>>;
+
+export function PlanAction(arg1:kube.Action):Promise<kube.Plan>;
+
+export function SetWritesEnabled(arg1:boolean):Promise<void>;
 
 export function StartLogs(arg1:kube.LogOptions):Promise<number>;
 

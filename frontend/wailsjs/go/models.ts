@@ -155,6 +155,26 @@ export namespace graph {
 
 export namespace kube {
 	
+	export class Action {
+	    type: string;
+	    kind: string;
+	    namespace: string;
+	    name: string;
+	    replicas: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Action(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.type = source["type"];
+	        this.kind = source["kind"];
+	        this.namespace = source["namespace"];
+	        this.name = source["name"];
+	        this.replicas = source["replicas"];
+	    }
+	}
 	export class ContextInfo {
 	    name: string;
 	    cluster: string;
@@ -213,6 +233,32 @@ export namespace kube {
 	        this.tailLines = source["tailLines"];
 	    }
 	}
+	export class Plan {
+	    planId: string;
+	    summary: string;
+	    explanation: string;
+	    kubectl: string;
+	    patch: string;
+	    diff: string;
+	    warnings: string[];
+	    production: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Plan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.planId = source["planId"];
+	        this.summary = source["summary"];
+	        this.explanation = source["explanation"];
+	        this.kubectl = source["kubectl"];
+	        this.patch = source["patch"];
+	        this.diff = source["diff"];
+	        this.warnings = source["warnings"];
+	        this.production = source["production"];
+	    }
+	}
 
 }
 
@@ -221,6 +267,7 @@ export namespace main {
 	export class ConnectResult {
 	    context: string;
 	    namespaces: string[];
+	    production: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ConnectResult(source);
@@ -230,6 +277,7 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.context = source["context"];
 	        this.namespaces = source["namespaces"];
+	        this.production = source["production"];
 	    }
 	}
 	export class Details {
@@ -238,6 +286,7 @@ export namespace main {
 	    events: kube.Event[];
 	    yaml: string;
 	    containers: string[];
+	    actions: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Details(source);
@@ -250,6 +299,7 @@ export namespace main {
 	        this.events = this.convertValues(source["events"], kube.Event);
 	        this.yaml = source["yaml"];
 	        this.containers = source["containers"];
+	        this.actions = source["actions"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

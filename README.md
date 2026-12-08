@@ -20,7 +20,10 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 - **Highlight the whole chain**: select an object and everything it is part of lights up, from Ingress to ConfigMap. The arrows are followed in their direction (with Pods as the pivot), so a shared Secret or ServiceAccount does not light up the entire namespace. **Direct** shows only the immediate neighbours.
 - **Live logs** for pods (Logs tab): follows the stream, container picker, `--previous` for the run before a crash, filter, error/warning colouring, autoscroll that pauses when you scroll up, and the matching `kubectl logs` command. Drag the panel edge to make it wider.
 - Click a **line** to see why two objects are related (e.g. `spec.selector app=web matches the pod's labels`).
-- **Read-only**: nothing in the cluster is changed. Secrets are loaded as metadata only (metadata informer), never with their values.
+- **Read-only by default.** Click `read-only` in the header to enable writes for the current connection; every new connection starts read-only again, and the Go backend enforces this too.
+- **Write actions with a dry-run first**: *scale* (Deployment, StatefulSet) and *rollout restart* (also DaemonSet). Kubescope sends the change as a server-side dry-run and shows the diff, the patch and the equivalent `kubectl` command. Apply sends exactly that patch, pinned to the reviewed `resourceVersion`: if the object changed in the meantime, the API server rejects it and you review again. Warnings for scaling to 0 and for HorizontalPodAutoscalers that would override your replica count.
+- **Production guard**: contexts whose name looks like production (`prod`, `production`, `prd`, `live`) get a red marker, and every change requires typing the object name.
+- Secrets are loaded as metadata only (metadata informer), never with their values.
 
 ## Project layout
 
@@ -77,7 +80,7 @@ Pick namespace `shop` and look for the red borders. The mistakes are described a
 
 ## Roadmap
 
-1. Write actions (scale, rollout restart) with a server-side dry-run → diff → confirm, and marking production contexts
+1. More write actions: edit a ConfigMap, rollback to a previous ReplicaSet, delete a pod (with the same dry-run → diff → confirm flow)
 2. Exec into a container (xterm.js)
 3. Timeline of events and rollouts per workload
 4. Field descriptions live from the cluster's OpenAPI schema (so CRDs work too)

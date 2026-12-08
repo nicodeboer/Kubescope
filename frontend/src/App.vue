@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Connect, Contexts, Graph } from '../wailsjs/go/main/App'
+import { Connect, Contexts, Graph, SetWritesEnabled } from '../wailsjs/go/main/App'
 import { EventsOff, EventsOn } from '../wailsjs/runtime/runtime'
 import type { graph, kube } from '../wailsjs/go/models'
 import GraphView from './components/GraphView.vue'
@@ -21,6 +21,23 @@ const selectedEdge = ref<graph.Edge | null>(null)
 // ServiceAccounts are on almost every pod; hidden by default to keep the graph readable.
 const hiddenKinds = ref<string[]>(['ServiceAccount'])
 const highlight = ref<Highlight>('chain')
+const production = ref(false)
+const writesEnabled = ref(false)
+const toast = ref('')
+
+async function toggleWrites() {
+  try {
+    await SetWritesEnabled(!writesEnabled.value)
+    writesEnabled.value = !writesEnabled.value
+  } catch (e) {
+    error.value = String(e)
+  }
+}
+
+function onApplied(summary: string) {
+  toast.value = `Applied: ${summary}. Watch the graph follow the change.`
+  setTimeout(() => (toast.value = ''), 6000)
+}
 
 // Resizable details panel; the width is remembered between sessions.
 const panelWidth = ref(Number(localStorage.getItem('kubescope.panelWidth')) || 400)
@@ -53,6 +70,8 @@ async function connect() {
   try {
     const res = await Connect(context.value)
     namespaces.value = res.namespaces
+    production.value = res.production
+    writesEnabled.value = false // the backend resets this on every connect
     const preferred = contexts.value.find((c) => c.name === context.value)?.namespace
     namespace.value = [preferred, 'default', res.namespaces[0]].find((n) => n && res.namespaces.includes(n)) ?? ''
     await refresh()
@@ -100,7 +119,7 @@ onUnmounted(() => EventsOff('graph:changed'))
 </script>
 
 <template>
-  <div class="app">
+  <div class="app" :class="{ 'is-prod': production }">
     <header>
       <strong class="logo">Kubescope</strong>
       <label>Context
@@ -113,23 +132,28 @@ onUnmounted(() => EventsOff('graph:changed'))
           <option v-for="n in namespaces" :key="n" :value="n">{{ n }}</option>
         </select>
       </label>
-      <span class="readonly" title="Kubescope does not change anything in the cluster yet">read-only</span>
+      <button class="mode" :class="{ writes: writesEnabled }" :disabled="!namespaces.length"
+        :title="writesEnabled ? 'Click to go back to read-only' : 'Click to allow scale and restart (always with a dry-run first)'"
+        @click="toggleWrites">{{ writesEnabled ? 'writes enabled' : 'read-only' }}</button>
+      <span v-if="production" class="prod" title="The context name looks like production: changes need extra confirmation">production</span>
       <span v-if="problems" class="problems">{{ problems }} problem{{ problems > 1 ? 's' : '' }}</span>
       <span v-if="loading" class="muted">connecting…</span>
-      <div class="segmented" title="What lights up when you select something">
-        <button :class="{ on: highlight === 'chain' }" title="Everything the object is part of: from Ingress to ConfigMap" @click="highlight = 'chain'">Whole chain</button>
-        <button :class="{ on: highlight === 'direct' }" title="Only objects one step away" @click="highlight = 'direct'">Direct</button>
-      </div>
-      <div class="kinds">
-        <button v-for="(s, kind) in kindStyle" :key="kind" class="chip" :class="{ off: hiddenKinds.includes(kind) }"
-          :style="{ '--c': s.color }" :title="kind" @click="toggleKind(kind)">{{ s.short }}</button>
-      </div>
     </header>
 
     <div v-if="error" class="error">{{ error }}</div>
 
     <main :style="{ gridTemplateColumns: `1fr 5px ${panelWidth}px` }">
       <div class="canvas">
+        <div class="canvas-tools">
+          <div class="segmented" title="What lights up when you select something">
+            <button :class="{ on: highlight === 'chain' }" title="Everything the object is part of: from Ingress to ConfigMap" @click="highlight = 'chain'">Whole chain</button>
+            <button :class="{ on: highlight === 'direct' }" title="Only objects one step away" @click="highlight = 'direct'">Direct</button>
+          </div>
+          <div class="kinds">
+            <button v-for="(s, kind) in kindStyle" :key="kind" class="chip" :class="{ off: hiddenKinds.includes(kind) }"
+              :style="{ '--c': s.color }" :title="kind" @click="toggleKind(kind)">{{ s.short }}</button>
+          </div>
+        </div>
         <GraphView :graph="g" :selected-id="selectedNode?.id ?? null" :hidden-kinds="hiddenKinds" :highlight="highlight"
           @select-node="(n) => { selectedNode = n; selectedEdge = null }"
           @select-edge="(e) => { selectedEdge = e; selectedNode = null }"
@@ -137,8 +161,9 @@ onUnmounted(() => EventsOff('graph:changed'))
         <p v-if="g && !g.nodes.length" class="empty">This namespace is empty.</p>
       </div>
       <div class="divider" title="Drag to resize" @mousedown.prevent="startResize" />
-      <DetailsPanel :node="selectedNode" :edge="selectedEdge" :nodes-by-id="nodesById" :version="version" />
+      <DetailsPanel :node="selectedNode" :edge="selectedEdge" :nodes-by-id="nodesById" :version="version" :writes-enabled="writesEnabled" @applied="onApplied" />
     </main>
+    <div v-if="toast" class="toast">{{ toast }}</div>
   </div>
 </template>
 
@@ -147,15 +172,21 @@ onUnmounted(() => EventsOff('graph:changed'))
 header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel); flex-wrap: wrap; }
 .logo { color: var(--accent); font-size: 16px; }
 label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-.readonly { font-size: 12px; color: var(--ok); border: 1px solid var(--ok); border-radius: 999px; padding: 2px 8px; }
+.mode { font-size: 12px; color: var(--ok); border: 1px solid var(--ok); border-radius: 999px; padding: 2px 10px; background: none; }
+.mode.writes { color: #0f172a; background: var(--warning); border-color: var(--warning); font-weight: 600; }
+.prod { font-size: 12px; font-weight: 700; color: #0f172a; background: var(--error); border-radius: 999px; padding: 2px 8px; text-transform: uppercase; }
+.app.is-prod header { box-shadow: inset 0 3px 0 var(--error); }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--ok); color: var(--text); padding: 10px 16px; border-radius: 8px; z-index: 50; }
 .problems { font-size: 12px; color: var(--error); border: 1px solid var(--error); border-radius: 999px; padding: 2px 8px; }
 .muted { color: var(--muted); }
-.segmented { margin-left: auto; display: flex; }
+.canvas-tools { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 5; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; pointer-events: none; }
+.canvas-tools > * { pointer-events: auto; }
+.segmented { display: flex; }
 .segmented button { border-radius: 0; font-size: 12px; padding: 4px 10px; color: var(--muted); }
 .segmented button:first-child { border-radius: 6px 0 0 6px; }
 .segmented button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
 .segmented button.on { color: var(--text); background: var(--border); }
-.kinds { display: flex; gap: 4px; }
+.kinds { background: var(--panel); border-radius: 6px; display: flex; gap: 4px; }
 .chip { padding: 2px 7px; font-size: 11px; font-weight: 700; color: var(--c); border-color: var(--c); }
 .chip.off { opacity: 0.35; border-color: var(--border); }
 .error { padding: 8px 16px; color: var(--error); background: rgba(248, 113, 113, 0.08); border-bottom: 1px solid var(--border); white-space: pre-wrap; }
