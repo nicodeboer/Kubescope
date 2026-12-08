@@ -1,5 +1,7 @@
 # Kubescope
 
+[![CI](https://github.com/nicodeboer/Kubescope/actions/workflows/ci.yml/badge.svg)](https://github.com/nicodeboer/Kubescope/actions/workflows/ci.yml)
+
 A desktop UI for Kubernetes that shows you not only **what** is running, but also **why** things are connected, and how to do the same with `kubectl`.
 
 ![Kubescope](docs/screenshot.png)
@@ -65,6 +67,10 @@ Tests:
 go test ./...                  # relationship engine, kubectl explanations
 (cd frontend && npm test)      # chain logic (vitest)
 ```
+
+## CI
+
+Every push and pull request runs the Go and frontend tests, then builds the app for Linux, macOS (universal) and Windows with Wails. The binaries are attached to the workflow run as artifacts (unsigned: macOS and Windows will warn on first start).
 
 ## Practice
 
