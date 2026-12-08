@@ -1,0 +1,110 @@
+# Oefenscenario: een kleine "shop" met drie bewuste fouten.
+#   kubectl apply -f demo/broken-shop.yaml
+# Open daarna namespace "shop" in Kubescope en zoek de rode randen:
+#   1. Service "web" heeft een typfout in de selector (app: wbe)
+#   2. Ingress routeert /api naar Service "api", die niet bestaat
+#   3. Deployment "web" verwijst naar ConfigMap "web-config", die ontbreekt
+# Bonus: de image-tag van "worker" bestaat niet -> ImagePullBackOff.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: shop
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web, tier: frontend }
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27
+          ports: [{ containerPort: 80, name: http }]
+          envFrom:
+            - secretRef: { name: web-secrets }
+          volumeMounts:
+            - { name: config, mountPath: /etc/nginx/conf.d }
+      volumes:
+        - name: config
+          configMap: { name: web-config }
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: web-secrets
+  namespace: shop
+stringData:
+  API_TOKEN: not-a-real-token
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: shop
+spec:
+  selector: { app: wbe, tier: frontend }
+  ports: [{ port: 80, targetPort: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop
+  namespace: shop
+spec:
+  rules:
+    - host: shop.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: web, port: { number: 80 } } }
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: api, port: { number: 8080 } } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: worker }
+  template:
+    metadata:
+      labels: { app: worker }
+    spec:
+      serviceAccountName: worker
+      containers:
+        - name: worker
+          image: busybox:does-not-exist
+          command: ["sh", "-c", "sleep 3600"]
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: worker-data }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: worker
+  namespace: shop
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: worker-data
+  namespace: shop
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 1Gi }

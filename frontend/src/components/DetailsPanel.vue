@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { Details } from '../../wailsjs/go/main/App'
+import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
+import type { graph, main } from '../../wailsjs/go/models'
+import { edgeStyle, styleFor } from '../lib/kinds'
+
+const props = defineProps<{ node: graph.Node | null; edge: graph.Edge | null; nodesById: Map<string, graph.Node>; version: number }>()
+
+const details = ref<main.Details | null>(null)
+const error = ref('')
+const copied = ref('')
+const showYaml = ref(false)
+
+async function load() {
+  error.value = ''
+  if (!props.node) { details.value = null; return }
+  try {
+    details.value = await Details(props.node.kind, props.node.namespace, props.node.name)
+  } catch (e) {
+    error.value = String(e)
+  }
+}
+watch(() => props.node?.id, () => { showYaml.value = false; load() }, { immediate: true })
+// Keep events/YAML fresh while the cluster changes.
+watch(() => props.version, load)
+
+async function copy(text: string) {
+  await ClipboardSetText(text)
+  copied.value = text
+  setTimeout(() => (copied.value = ''), 1200)
+}
+
+function label(id: string) {
+  const n = props.nodesById.get(id)
+  return n ? `${n.kind} ${n.name}` : id
+}
+</script>
+
+<template>
+  <aside class="panel">
+    <template v-if="edge">
+      <h2><span :style="{ color: edgeStyle[edge.type]?.color }">{{ edgeStyle[edge.type]?.label ?? edge.type }}</span></h2>
+      <p class="mono">{{ label(edge.source) }} → {{ label(edge.target) }}</p>
+      <h3>Why are these related?</h3>
+      <ul><li v-for="r in edge.reason.split('; ')" :key="r" class="mono">{{ r }}</li></ul>
+    </template>
+
+    <template v-else-if="node">
+      <div class="title">
+        <span class="kind" :style="{ color: styleFor(node.kind).color }">{{ node.kind }}</span>
+        <h2>{{ node.name }}</h2>
+        <div class="muted">{{ node.missing ? 'Referenced, but does not exist' : node.status }}</div>
+      </div>
+
+      <section v-if="node.warnings?.length">
+        <h3>What looks wrong</h3>
+        <div v-for="w in node.warnings" :key="w.message" class="warning" :class="w.severity">
+          <div>{{ w.message }}</div>
+          <div v-if="w.hint" class="hint">{{ w.hint }}</div>
+        </div>
+      </section>
+
+      <p v-if="error" class="warning error">{{ error }}</p>
+
+      <template v-if="details">
+        <section>
+          <h3>What is a {{ node.kind }}?</h3>
+          <p>{{ details.info.summary }}</p>
+          <template v-if="details.info.keyFields.length">
+            <h4>Fields that matter</h4>
+            <ul><li v-for="f in details.info.keyFields" :key="f">{{ f }}</li></ul>
+          </template>
+          <template v-if="details.info.pitfalls.length">
+            <h4>Common pitfalls</h4>
+            <ul><li v-for="f in details.info.pitfalls" :key="f">{{ f }}</li></ul>
+          </template>
+        </section>
+
+        <section v-if="node.labels && Object.keys(node.labels).length">
+          <h3>Labels</h3>
+          <div class="labels"><code v-for="(v, k) in node.labels" :key="k">{{ k }}={{ v }}</code></div>
+        </section>
+
+        <section>
+          <h3>Do it yourself with kubectl</h3>
+          <div v-for="c in details.commands" :key="c.command" class="cmd">
+            <div class="muted">{{ c.label }}</div>
+            <button class="mono" :title="'Copy'" @click="copy(c.command)">
+              {{ copied === c.command ? 'Copied ✓' : c.command }}
+            </button>
+          </div>
+        </section>
+
+        <section v-if="!node.missing">
+          <h3>Events</h3>
+          <p v-if="!details.events.length" class="muted">No recent events (events are kept for about an hour).</p>
+          <div v-for="(e, i) in details.events" :key="i" class="event" :class="{ bad: e.type === 'Warning' }">
+            <strong>{{ e.reason }}</strong> <span class="muted">×{{ e.count }} · {{ e.age }} ago</span>
+            <div>{{ e.message }}</div>
+          </div>
+        </section>
+
+        <section v-if="details.yaml">
+          <h3><button @click="showYaml = !showYaml">{{ showYaml ? 'Hide' : 'Show' }} YAML</button></h3>
+          <pre v-if="showYaml">{{ details.yaml }}</pre>
+        </section>
+      </template>
+    </template>
+
+    <template v-else>
+      <h2>Select something</h2>
+      <p class="muted">Click a resource to see what it is, what it is connected to and how to inspect it with kubectl.
+        Click a line to see <em>why</em> two resources are related.</p>
+      <p class="muted">A red border means something is wrong; a dashed box is referenced but does not exist.</p>
+    </template>
+  </aside>
+</template>
+
+<style scoped>
+.panel { height: 100%; overflow-y: auto; padding: 16px 18px; background: var(--panel); border-left: 1px solid var(--border); }
+h2 { margin: 2px 0 4px; font-size: 18px; word-break: break-all; }
+h3 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+h4 { margin: 10px 0 4px; font-size: 13px; }
+p, li { line-height: 1.5; }
+ul { padding-left: 18px; margin: 4px 0; }
+.kind { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.muted { color: var(--muted); }
+.warning { padding: 8px 10px; border-radius: 6px; margin-bottom: 6px; border: 1px solid var(--warning); background: rgba(251, 191, 36, 0.08); }
+.warning.error { border-color: var(--error); background: rgba(248, 113, 113, 0.08); }
+.hint { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.labels { display: flex; flex-wrap: wrap; gap: 6px; }
+.labels code { background: var(--panel-2); padding: 2px 6px; border-radius: 4px; }
+.cmd { margin-bottom: 8px; }
+.cmd button { width: 100%; text-align: left; white-space: pre-wrap; word-break: break-all; margin-top: 2px; }
+.event { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.event.bad strong { color: var(--warning); }
+pre { background: #0b1222; padding: 10px; border-radius: 6px; overflow-x: auto; }
+</style>

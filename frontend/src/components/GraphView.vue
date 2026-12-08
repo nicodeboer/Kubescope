@@ -1,0 +1,97 @@
+<script setup lang="ts">
+import { computed, nextTick, watch } from 'vue'
+import { VueFlow, MarkerType, useVueFlow, type Edge, type Node } from '@vue-flow/core'
+import { Background } from '@vue-flow/background'
+import { Controls } from '@vue-flow/controls'
+import { MiniMap } from '@vue-flow/minimap'
+import type { graph } from '../../wailsjs/go/models'
+import ResourceNode from './ResourceNode.vue'
+import { layout } from '../lib/layout'
+import { edgeStyle, styleFor } from '../lib/kinds'
+
+const props = defineProps<{ graph: graph.Graph | null; selectedId: string | null; hiddenKinds: string[] }>()
+const emit = defineEmits<{ selectNode: [node: graph.Node]; selectEdge: [edge: graph.Edge]; clear: [] }>()
+
+const { fitView } = useVueFlow()
+
+const visible = computed(() => {
+  const g = props.graph
+  if (!g) return { nodes: [] as graph.Node[], edges: [] as graph.Edge[] }
+  const nodes = g.nodes.filter((n) => !props.hiddenKinds.includes(n.kind))
+  const ids = new Set(nodes.map((n) => n.id))
+  return { nodes, edges: g.edges.filter((e) => ids.has(e.source) && ids.has(e.target)) }
+})
+
+// Edges touching the selected node are highlighted, the rest fades.
+const related = computed(() => {
+  const s = props.selectedId
+  if (!s) return null
+  const set = new Set([s])
+  visible.value.edges.forEach((e) => {
+    if (e.source === s) set.add(e.target)
+    if (e.target === s) set.add(e.source)
+  })
+  return set
+})
+
+const flowEdges = computed<Edge[]>(() =>
+  visible.value.edges.map((e) => {
+    const st = edgeStyle[e.type] ?? { color: '#94a3b8', label: e.type }
+    const dim = related.value && !(related.value.has(e.source) && related.value.has(e.target))
+    return {
+      id: e.id, source: e.source, target: e.target, data: e,
+      label: st.label, labelBgStyle: { fill: '#0f172a' }, labelStyle: { fill: st.color, fontSize: '11px' },
+      style: { stroke: st.color, strokeWidth: 1.6, strokeDasharray: st.dashed ? '5 4' : undefined, opacity: dim ? 0.15 : 1 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: st.color },
+      animated: e.type === 'routes' || e.type === 'selects',
+    }
+  }),
+)
+
+const flowNodes = computed<Node[]>(() => {
+  const nodes: Node[] = visible.value.nodes.map((n) => ({
+    id: n.id, type: 'resource', data: n, position: { x: 0, y: 0 },
+    selected: n.id === props.selectedId,
+    style: { opacity: related.value && !related.value.has(n.id) ? 0.3 : 1 },
+  }))
+  return layout(nodes, flowEdges.value)
+})
+
+// Refit only when the set of nodes changes, not on every status update.
+const nodeKey = computed(() => visible.value.nodes.map((n) => n.id).join('|'))
+watch(nodeKey, async () => {
+  await nextTick()
+  fitView({ padding: 0.15, duration: 200 })
+})
+
+function minimapColor(n: Node) {
+  return styleFor((n.data as graph.Node).kind).color
+}
+</script>
+
+<template>
+  <VueFlow
+    :nodes="flowNodes"
+    :edges="flowEdges"
+    :nodes-draggable="true"
+    :nodes-connectable="false"
+    :min-zoom="0.1"
+    fit-view-on-init
+    @node-click="({ node }) => emit('selectNode', node.data)"
+    @edge-click="({ edge }) => emit('selectEdge', edge.data)"
+    @pane-click="emit('clear')"
+  >
+    <template #node-resource="p">
+      <ResourceNode :data="p.data" :selected="p.data.id === selectedId" />
+    </template>
+    <Background pattern-color="#1e293b" :gap="20" />
+    <Controls :show-interactive="false" />
+    <MiniMap :node-color="minimapColor" mask-color="rgba(15,23,42,0.6)" class="minimap" pannable zoomable />
+  </VueFlow>
+</template>
+
+<style>
+.vue-flow__minimap.minimap { background: #0b1222; border: 1px solid var(--border); border-radius: 6px; }
+.vue-flow__controls-button { background: var(--panel-2); border-color: var(--border); fill: var(--text); }
+.vue-flow__controls-button:hover { background: var(--border); }
+</style>
