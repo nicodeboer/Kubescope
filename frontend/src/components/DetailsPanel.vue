@@ -1,27 +1,43 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Details } from '../../wailsjs/go/main/App'
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import type { graph, main } from '../../wailsjs/go/models'
 import { edgeStyle, styleFor } from '../lib/kinds'
+import LogsView from './LogsView.vue'
 
 const props = defineProps<{ node: graph.Node | null; edge: graph.Edge | null; nodesById: Map<string, graph.Node>; version: number }>()
 
 const details = ref<main.Details | null>(null)
+// Which node `details` belongs to: while a new node loads, the old details
+// must not be used (the log viewer would start on the wrong containers).
+const detailsFor = ref('')
+// Pods get an extra Logs tab. The choice sticks while clicking from pod to
+// pod, so you can compare logs quickly.
+const tab = ref<'overview' | 'logs'>('overview')
+const hasLogs = computed(() => props.node?.kind === 'Pod' && !props.node.missing)
 const error = ref('')
 const copied = ref('')
 const showYaml = ref(false)
 
 async function load() {
   error.value = ''
-  if (!props.node) { details.value = null; return }
+  if (!props.node) { details.value = null; detailsFor.value = ''; return }
+  const id = props.node.id
   try {
-    details.value = await Details(props.node.kind, props.node.namespace, props.node.name)
+    const d = await Details(props.node.kind, props.node.namespace, props.node.name)
+    if (props.node?.id !== id) return // selection moved on while loading
+    details.value = d
+    detailsFor.value = id
   } catch (e) {
     error.value = String(e)
   }
 }
-watch(() => props.node?.id, () => { showYaml.value = false; load() }, { immediate: true })
+watch(() => props.node?.id, () => {
+  showYaml.value = false
+  if (!hasLogs.value) tab.value = 'overview'
+  load()
+}, { immediate: true })
 // Keep events/YAML fresh while the cluster changes.
 watch(() => props.version, load)
 
@@ -52,6 +68,17 @@ function label(id: string) {
         <h2>{{ node.name }}</h2>
         <div class="muted">{{ node.missing ? 'Referenced, but does not exist' : node.status }}</div>
       </div>
+
+      <nav v-if="hasLogs" class="tabs">
+        <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">Overview</button>
+        <button :class="{ on: tab === 'logs' }" @click="tab = 'logs'">Logs</button>
+      </nav>
+
+      <div v-if="hasLogs && tab === 'logs'" class="logs-wrap">
+        <LogsView v-if="details && detailsFor === node.id" :namespace="node.namespace" :pod="node.name" :containers="details.containers" />
+      </div>
+
+      <template v-else>
 
       <section v-if="node.warnings?.length">
         <h3>What looks wrong</h3>
@@ -106,6 +133,7 @@ function label(id: string) {
           <pre v-if="showYaml">{{ details.yaml }}</pre>
         </section>
       </template>
+      </template>
     </template>
 
     <template v-else>
@@ -118,7 +146,7 @@ function label(id: string) {
 </template>
 
 <style scoped>
-.panel { height: 100%; overflow-y: auto; padding: 16px 18px; background: var(--panel); border-left: 1px solid var(--border); }
+.panel { height: 100%; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 16px 18px; background: var(--panel); }
 h2 { margin: 2px 0 4px; font-size: 18px; word-break: break-all; }
 h3 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 h4 { margin: 10px 0 4px; font-size: 13px; }
@@ -135,5 +163,10 @@ ul { padding-left: 18px; margin: 4px 0; }
 .cmd button { width: 100%; text-align: left; white-space: pre-wrap; word-break: break-all; margin-top: 2px; }
 .event { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .event.bad strong { color: var(--warning); }
+section, .title, .tabs, h2, p, ul { flex-shrink: 0; }
+.tabs { display: flex; gap: 4px; margin: 12px 0 4px; border-bottom: 1px solid var(--border); }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); padding: 6px 10px; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.logs-wrap { flex: 1; min-height: 0; padding-top: 8px; }
 pre { background: #0b1222; padding: 10px; border-radius: 6px; overflow-x: auto; }
 </style>

@@ -116,6 +116,8 @@ function minimapColor(n: Node) {
 
 <style>
 .vue-flow__minimap.minimap { background: #0b1222; border: 1px solid var(--border); border-radius: 6px; }
-.vue-flow__controls-button { background: var(--panel-2); border-color: var(--border); fill: var(--text); }
-.vue-flow__controls-button:hover { background: var(--border); }
+.vue-flow .vue-flow__controls { box-shadow: none; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.vue-flow .vue-flow__controls .vue-flow__controls-button { background: var(--panel-2); border-bottom: 1px solid var(--border); }
+.vue-flow .vue-flow__controls .vue-flow__controls-button svg { fill: var(--text); }
+.vue-flow .vue-flow__controls .vue-flow__controls-button:hover { background: var(--border); }
 </style>

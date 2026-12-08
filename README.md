@@ -18,6 +18,7 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 - **Diagnostics on the nodes**: selectors that match nothing (with near-miss detection for typos), references to objects that do not exist, ImagePullBackOff/CrashLoopBackOff/OOMKilled, and pods that cannot be scheduled.
 - **Details panel**: a plain-language explanation per kind (what it is, which fields matter, common pitfalls), labels, the matching `kubectl` commands (click to copy), events and YAML.
 - **Highlight the whole chain**: select an object and everything it is part of lights up, from Ingress to ConfigMap. The arrows are followed in their direction (with Pods as the pivot), so a shared Secret or ServiceAccount does not light up the entire namespace. **Direct** shows only the immediate neighbours.
+- **Live logs** for pods (Logs tab): follows the stream, container picker, `--previous` for the run before a crash, filter, error/warning colouring, autoscroll that pauses when you scroll up, and the matching `kubectl logs` command. Drag the panel edge to make it wider.
 - Click a **line** to see why two objects are related (e.g. `spec.selector app=web matches the pod's labels`).
 - **Read-only**: nothing in the cluster is changed. Secrets are loaded as metadata only (metadata informer), never with their values.
 
@@ -77,7 +78,7 @@ Pick namespace `shop` and look for the red borders. The mistakes are described a
 ## Roadmap
 
 1. Write actions (scale, rollout restart) with a server-side dry-run → diff → confirm, and marking production contexts
-2. Log streaming (xterm.js) and exec
+2. Exec into a container (xterm.js)
 3. Timeline of events and rollouts per workload
 4. Field descriptions live from the cluster's OpenAPI schema (so CRDs work too)
 5. RBAC explorer ("what may this ServiceAccount do?") via `SelfSubjectAccessReview`

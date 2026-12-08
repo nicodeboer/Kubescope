@@ -21,3 +21,11 @@ export function Graph(arg1) {
 export function Namespaces() {
   return window['go']['main']['App']['Namespaces']();
 }
+
+export function StartLogs(arg1) {
+  return window['go']['main']['App']['StartLogs'](arg1);
+}
+
+export function StopLogs() {
+  return window['go']['main']['App']['StopLogs']();
+}

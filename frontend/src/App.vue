@@ -22,6 +22,26 @@ const selectedEdge = ref<graph.Edge | null>(null)
 const hiddenKinds = ref<string[]>(['ServiceAccount'])
 const highlight = ref<Highlight>('chain')
 
+// Resizable details panel; the width is remembered between sessions.
+const panelWidth = ref(Number(localStorage.getItem('kubescope.panelWidth')) || 400)
+function startResize(down: MouseEvent) {
+  const startX = down.clientX
+  const startW = panelWidth.value
+  const move = (e: MouseEvent) => {
+    const max = Math.max(320, window.innerWidth * 0.7)
+    panelWidth.value = Math.min(max, Math.max(320, startW + startX - e.clientX))
+  }
+  const up = () => {
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up)
+    document.body.style.cursor = ''
+    localStorage.setItem('kubescope.panelWidth', String(panelWidth.value))
+  }
+  document.body.style.cursor = 'col-resize'
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up)
+}
+
 const nodesById = computed(() => new Map((g.value?.nodes ?? []).map((n) => [n.id, n])))
 const problems = computed(() => (g.value?.nodes ?? []).filter((n) => n.missing || n.warnings?.length).length)
 
@@ -108,7 +128,7 @@ onUnmounted(() => EventsOff('graph:changed'))
 
     <div v-if="error" class="error">{{ error }}</div>
 
-    <main>
+    <main :style="{ gridTemplateColumns: `1fr 5px ${panelWidth}px` }">
       <div class="canvas">
         <GraphView :graph="g" :selected-id="selectedNode?.id ?? null" :hidden-kinds="hiddenKinds" :highlight="highlight"
           @select-node="(n) => { selectedNode = n; selectedEdge = null }"
@@ -116,6 +136,7 @@ onUnmounted(() => EventsOff('graph:changed'))
           @clear="selectedNode = null; selectedEdge = null" />
         <p v-if="g && !g.nodes.length" class="empty">This namespace is empty.</p>
       </div>
+      <div class="divider" title="Drag to resize" @mousedown.prevent="startResize" />
       <DetailsPanel :node="selectedNode" :edge="selectedEdge" :nodes-by-id="nodesById" :version="version" />
     </main>
   </div>
@@ -138,7 +159,9 @@ label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .chip { padding: 2px 7px; font-size: 11px; font-weight: 700; color: var(--c); border-color: var(--c); }
 .chip.off { opacity: 0.35; border-color: var(--border); }
 .error { padding: 8px 16px; color: var(--error); background: rgba(248, 113, 113, 0.08); border-bottom: 1px solid var(--border); white-space: pre-wrap; }
-main { flex: 1; display: grid; grid-template-columns: 1fr 400px; min-height: 0; }
+main { flex: 1; display: grid; min-height: 0; }
+.divider { cursor: col-resize; background: var(--border); opacity: 0.4; }
+.divider:hover { opacity: 1; background: var(--accent); }
 .canvas { position: relative; min-width: 0; }
 .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
 </style>

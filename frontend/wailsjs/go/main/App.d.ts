@@ -13,3 +13,7 @@ export function Details(arg1:string,arg2:string,arg3:string):Promise<main.Detail
 export function Graph(arg1:string):Promise<graph.Graph>;
 
 export function Namespaces():Promise<Array<string>>;
+
+export function StartLogs(arg1:kube.LogOptions):Promise<number>;
+
+export function StopLogs():Promise<void>;

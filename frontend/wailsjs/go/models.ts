@@ -193,6 +193,26 @@ export namespace kube {
 	        this.age = source["age"];
 	    }
 	}
+	export class LogOptions {
+	    namespace: string;
+	    pod: string;
+	    container: string;
+	    previous: boolean;
+	    tailLines: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new LogOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.namespace = source["namespace"];
+	        this.pod = source["pod"];
+	        this.container = source["container"];
+	        this.previous = source["previous"];
+	        this.tailLines = source["tailLines"];
+	    }
+	}
 
 }
 
@@ -217,6 +237,7 @@ export namespace main {
 	    commands: explain.Command[];
 	    events: kube.Event[];
 	    yaml: string;
+	    containers: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Details(source);
@@ -228,6 +249,7 @@ export namespace main {
 	        this.commands = this.convertValues(source["commands"], explain.Command);
 	        this.events = this.convertValues(source["events"], kube.Event);
 	        this.yaml = source["yaml"];
+	        this.containers = source["containers"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
