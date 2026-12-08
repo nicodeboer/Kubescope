@@ -72,6 +72,16 @@ go test ./...                  # relationship engine, kubectl explanations
 
 Every push and pull request runs the Go and frontend tests, then builds the app for Linux, macOS (universal) and Windows with Wails. The binaries are attached to the workflow run as artifacts (unsigned: macOS and Windows will warn on first start).
 
+## Releasing
+
+Push a version tag, or create a release with a new `v*` tag in the GitHub UI:
+
+```bash
+git tag -a v0.1.0 -m "Kubescope v0.1.0" && git push origin v0.1.0
+```
+
+The CI then builds all three platforms and attaches the packages and `SHA256SUMS` to the release. If a tag build did not start, run the *CI* workflow manually on the tag (Actions → CI → Run workflow).
+
 ## Practice
 
 With a local cluster (kind, k3d, minikube or Docker Desktop):

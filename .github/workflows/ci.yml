@@ -154,13 +154,22 @@ jobs:
         working-directory: dist
         run: sha256sum * | tee SHA256SUMS
 
-      - name: Create release
+      # Works both ways: a tag pushed from git (the release is created here)
+      # or a release created in the GitHub UI (the downloads are attached).
+      - name: Create or update release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" dist/* \
-            --title "Kubescope $TAG" \
-            --notes-file .github/release-notes.md \
-            --generate-notes \
-            --verify-tag
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            if [ -z "$(gh release view "$TAG" --json body --jq .body)" ]; then
+              gh release edit "$TAG" --notes-file .github/release-notes.md
+            fi
+          else
+            gh release create "$TAG" dist/* \
+              --title "Kubescope $TAG" \
+              --notes-file .github/release-notes.md \
+              --generate-notes \
+              --verify-tag
+          fi
