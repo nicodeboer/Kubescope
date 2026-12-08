@@ -8,8 +8,14 @@ import type { graph } from '../../wailsjs/go/models'
 import ResourceNode from './ResourceNode.vue'
 import { layout } from '../lib/layout'
 import { edgeStyle, styleFor } from '../lib/kinds'
+import { chainOf, type Highlight } from '../lib/chain'
 
-const props = defineProps<{ graph: graph.Graph | null; selectedId: string | null; hiddenKinds: string[] }>()
+const props = defineProps<{
+  graph: graph.Graph | null
+  selectedId: string | null
+  hiddenKinds: string[]
+  highlight: Highlight
+}>()
 const emit = defineEmits<{ selectNode: [node: graph.Node]; selectEdge: [edge: graph.Edge]; clear: [] }>()
 
 const { fitView } = useVueFlow()
@@ -22,26 +28,44 @@ const visible = computed(() => {
   return { nodes, edges: g.edges.filter((e) => ids.has(e.source) && ids.has(e.target)) }
 })
 
-// Edges touching the selected node are highlighted, the rest fades.
-const related = computed(() => {
+// What lights up when something is selected; everything else fades.
+//  - chain:  the whole chain the object is part of (see lib/chain.ts).
+//            Computed on the full graph, so hiding ReplicaSets does not
+//            break the link from a Deployment to its pods.
+//  - direct: only the objects one edge away.
+const related = computed<Set<string> | null>(() => {
   const s = props.selectedId
-  if (!s) return null
+  const g = props.graph
+  if (!s || !g) return null
+  if (props.highlight === 'chain') {
+    const pods = new Set(g.nodes.filter((n) => n.kind === 'Pod').map((n) => n.id))
+    return chainOf(s, g.edges, (id) => pods.has(id))
+  }
   const set = new Set([s])
-  visible.value.edges.forEach((e) => {
+  g.edges.forEach((e) => {
     if (e.source === s) set.add(e.target)
     if (e.target === s) set.add(e.source)
   })
   return set
 })
 
+function edgeLit(e: graph.Edge): boolean {
+  const r = related.value
+  if (!r) return true
+  if (props.highlight === 'direct') return e.source === props.selectedId || e.target === props.selectedId
+  return r.has(e.source) && r.has(e.target)
+}
+
 const flowEdges = computed<Edge[]>(() =>
   visible.value.edges.map((e) => {
     const st = edgeStyle[e.type] ?? { color: '#94a3b8', label: e.type }
-    const dim = related.value && !(related.value.has(e.source) && related.value.has(e.target))
+    const lit = edgeLit(e)
+    const focus = lit && !!related.value
     return {
       id: e.id, source: e.source, target: e.target, data: e,
       label: st.label, labelBgStyle: { fill: '#0f172a' }, labelStyle: { fill: st.color, fontSize: '11px' },
-      style: { stroke: st.color, strokeWidth: 1.6, strokeDasharray: st.dashed ? '5 4' : undefined, opacity: dim ? 0.15 : 1 },
+      style: { stroke: st.color, strokeWidth: focus ? 2.4 : 1.6, strokeDasharray: st.dashed ? '5 4' : undefined, opacity: lit ? 1 : 0.12 },
+      zIndex: focus ? 1 : 0,
       markerEnd: { type: MarkerType.ArrowClosed, color: st.color },
       animated: e.type === 'routes' || e.type === 'selects',
     }
@@ -52,7 +76,7 @@ const flowNodes = computed<Node[]>(() => {
   const nodes: Node[] = visible.value.nodes.map((n) => ({
     id: n.id, type: 'resource', data: n, position: { x: 0, y: 0 },
     selected: n.id === props.selectedId,
-    style: { opacity: related.value && !related.value.has(n.id) ? 0.3 : 1 },
+    style: { opacity: related.value && !related.value.has(n.id) ? 0.25 : 1, transition: 'opacity 150ms' },
   }))
   return layout(nodes, flowEdges.value)
 })

@@ -132,7 +132,7 @@ func Commands(kind, namespace, name string) []Command {
 	cmds := []Command{
 		{"Show the object", "kubectl get " + ref + " -o yaml"},
 		{"Describe, with events", "kubectl describe " + ref},
-		{"Field documentation", "kubectl explain " + res + ".spec"},
+		{"Field documentation", "kubectl explain " + explainPath(kind, res)},
 	}
 	switch kind {
 	case "Deployment", "StatefulSet", "DaemonSet":
@@ -160,4 +160,14 @@ func Commands(kind, namespace, name string) []Command {
 		cmds[0] = Command{"Show metadata (values are base64, handle with care)", "kubectl get " + ref + " -o jsonpath='{.metadata}'"}
 	}
 	return cmds
+}
+
+// explainPath points `kubectl explain` at the part of the object that holds
+// its configuration: most kinds have a spec, these do not.
+func explainPath(kind, res string) string {
+	switch kind {
+	case "ConfigMap", "Secret", "ServiceAccount":
+		return res
+	}
+	return res + ".spec"
 }

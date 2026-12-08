@@ -4,6 +4,7 @@ import { Connect, Contexts, Graph } from '../wailsjs/go/main/App'
 import { EventsOff, EventsOn } from '../wailsjs/runtime/runtime'
 import type { graph, kube } from '../wailsjs/go/models'
 import GraphView from './components/GraphView.vue'
+import type { Highlight } from './lib/chain'
 import DetailsPanel from './components/DetailsPanel.vue'
 import { kindStyle } from './lib/kinds'
 
@@ -19,6 +20,7 @@ const selectedNode = ref<graph.Node | null>(null)
 const selectedEdge = ref<graph.Edge | null>(null)
 // ServiceAccounts are on almost every pod; hidden by default to keep the graph readable.
 const hiddenKinds = ref<string[]>(['ServiceAccount'])
+const highlight = ref<Highlight>('chain')
 
 const nodesById = computed(() => new Map((g.value?.nodes ?? []).map((n) => [n.id, n])))
 const problems = computed(() => (g.value?.nodes ?? []).filter((n) => n.missing || n.warnings?.length).length)
@@ -94,6 +96,10 @@ onUnmounted(() => EventsOff('graph:changed'))
       <span class="readonly" title="Kubescope does not change anything in the cluster yet">read-only</span>
       <span v-if="problems" class="problems">{{ problems }} problem{{ problems > 1 ? 's' : '' }}</span>
       <span v-if="loading" class="muted">connecting…</span>
+      <div class="segmented" title="What lights up when you select something">
+        <button :class="{ on: highlight === 'chain' }" title="Everything the object is part of: from Ingress to ConfigMap" @click="highlight = 'chain'">Whole chain</button>
+        <button :class="{ on: highlight === 'direct' }" title="Only objects one step away" @click="highlight = 'direct'">Direct</button>
+      </div>
       <div class="kinds">
         <button v-for="(s, kind) in kindStyle" :key="kind" class="chip" :class="{ off: hiddenKinds.includes(kind) }"
           :style="{ '--c': s.color }" :title="kind" @click="toggleKind(kind)">{{ s.short }}</button>
@@ -104,7 +110,7 @@ onUnmounted(() => EventsOff('graph:changed'))
 
     <main>
       <div class="canvas">
-        <GraphView :graph="g" :selected-id="selectedNode?.id ?? null" :hidden-kinds="hiddenKinds"
+        <GraphView :graph="g" :selected-id="selectedNode?.id ?? null" :hidden-kinds="hiddenKinds" :highlight="highlight"
           @select-node="(n) => { selectedNode = n; selectedEdge = null }"
           @select-edge="(e) => { selectedEdge = e; selectedNode = null }"
           @clear="selectedNode = null; selectedEdge = null" />
@@ -123,7 +129,12 @@ label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .readonly { font-size: 12px; color: var(--ok); border: 1px solid var(--ok); border-radius: 999px; padding: 2px 8px; }
 .problems { font-size: 12px; color: var(--error); border: 1px solid var(--error); border-radius: 999px; padding: 2px 8px; }
 .muted { color: var(--muted); }
-.kinds { margin-left: auto; display: flex; gap: 4px; }
+.segmented { margin-left: auto; display: flex; }
+.segmented button { border-radius: 0; font-size: 12px; padding: 4px 10px; color: var(--muted); }
+.segmented button:first-child { border-radius: 6px 0 0 6px; }
+.segmented button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
+.segmented button.on { color: var(--text); background: var(--border); }
+.kinds { display: flex; gap: 4px; }
 .chip { padding: 2px 7px; font-size: 11px; font-weight: 700; color: var(--c); border-color: var(--c); }
 .chip.off { opacity: 0.35; border-color: var(--border); }
 .error { padding: 8px 16px; color: var(--error); background: rgba(248, 113, 113, 0.08); border-bottom: 1px solid var(--border); white-space: pre-wrap; }

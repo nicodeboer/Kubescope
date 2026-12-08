@@ -17,6 +17,7 @@ Gebouwd met [Wails v2](https://wails.io): Go-backend (client-go) + Vue 3/TypeScr
   - `runs as`: Pod → ServiceAccount (standaard verborgen, aan te zetten met de `SA`-chip)
 - **Diagnose op de nodes**: selectors die niets matchen (met "bijna-match"-detectie voor typfouten), verwijzingen naar objecten die niet bestaan, ImagePullBackOff/CrashLoopBackOff/OOMKilled en pods die niet gescheduled zijn.
 - **Detailpaneel**: uitleg per kind (wat is het, welke velden doen ertoe, valkuilen), labels, de bijbehorende `kubectl`-commando's (klik = kopiëren), events en YAML.
+- **Hele keten oplichten**: selecteer een object en alles waar het deel van uitmaakt licht op, van Ingress tot ConfigMap. De richting van de pijlen wordt gevolgd (met Pods als draaipunt), zodat een gedeelde Secret of ServiceAccount niet de hele namespace laat oplichten. Met **Direct** zie je alleen de directe buren.
 - Klik op een **lijn** om te zien waarom twee objecten verbonden zijn (bijv. `spec.selector app=web matches the pod's labels`).
 - **Read-only**: er wordt niets in het cluster gewijzigd. Secrets worden alleen als metadata geladen (metadata-informer), nooit met waarden.
 
@@ -27,7 +28,7 @@ main.go, app.go           Wails-app en gebonden methodes (Contexts, Connect, Gra
 internal/graph            Relatie-engine: pure functie, objecten in → nodes/edges + waarschuwingen uit
 internal/kube             kubeconfig, informers, events, YAML uit de cache
 internal/explain          Uitleg per kind en kubectl-equivalenten
-frontend/src              Vue 3 + Vue Flow (grafiek) + dagre (layout)
+frontend/src              Vue 3 + Vue Flow (grafiek) + dagre (layout); lib/chain.ts = ketenlogica
 demo/broken-shop.yaml     Oefenscenario met bewuste fouten
 ```
 
@@ -57,7 +58,8 @@ wails build -tags webkit2_41    # Linux
 Tests:
 
 ```bash
-go test ./...
+go test ./...                  # relatie-engine, kubectl-uitleg
+(cd frontend && npm test)      # ketenlogica (vitest)
 ```
 
 ## Oefenen
