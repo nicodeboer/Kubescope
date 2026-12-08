@@ -6,8 +6,9 @@
   "frontend:build": "npm run build",
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
-  "author": {
-    "name": "",
-    "email": ""
+  "info": {
+    "productName": "Kubescope",
+    "productVersion": "0.1.0",
+    "comments": "A Kubernetes UI that explains what it shows"
   }
 }
