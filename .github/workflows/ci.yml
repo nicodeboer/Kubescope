@@ -115,15 +115,18 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          mkdir dist
+          mkdir dist stage
+          cp LICENSE NOTICE stage/
           case "${{ runner.os }}" in
             Linux)
-              tar -czf "dist/kubescope-${{ matrix.name }}.tar.gz" -C build/bin kubescope ;;
+              cp build/bin/kubescope stage/
+              tar -czf "dist/kubescope-${{ matrix.name }}.tar.gz" -C stage . ;;
             macOS)
-              app=$(ls -d build/bin/*.app)
-              ditto -c -k --keepParent "$app" "dist/kubescope-${{ matrix.name }}.zip" ;;
+              cp -R build/bin/*.app stage/
+              ditto -c -k stage "dist/kubescope-${{ matrix.name }}.zip" ;;
             Windows)
-              7z a -tzip "dist/kubescope-${{ matrix.name }}.zip" ./build/bin/kubescope.exe ;;
+              cp build/bin/kubescope.exe stage/
+              (cd stage && 7z a -tzip "../dist/kubescope-${{ matrix.name }}.zip" .) ;;
           esac
           ls -l dist
 

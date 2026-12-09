@@ -1,6 +1,7 @@
 # Kubescope
 
 [![CI](https://github.com/nicodeboer/Kubescope/actions/workflows/ci.yml/badge.svg)](https://github.com/nicodeboer/Kubescope/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 A desktop UI for Kubernetes that shows you not only **what** is running, but also **why** things are connected, and how to do the same with `kubectl`.
 
@@ -102,3 +103,9 @@ Pick namespace `shop` and look for the red borders. The mistakes are described a
 4. Field descriptions live from the cluster's OpenAPI schema (so CRDs work too)
 5. RBAC explorer ("what may this ServiceAccount do?") via `SelfSubjectAccessReview`
 6. Jobs/CronJobs, HPAs, NetworkPolicies and EndpointSlices in the graph
+
+## License
+
+Copyright 2026 nicodeboer.
+
+Licensed under the [Apache License, Version 2.0](LICENSE): you may use, modify and distribute Kubescope, also commercially, as long as you keep the license and the [NOTICE](NOTICE) and state your changes.
