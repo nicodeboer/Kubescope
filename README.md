@@ -18,7 +18,8 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
   - `routes`: Ingress → Service
   - `mounts` / `env`: Pod → ConfigMap / Secret / PVC
   - `runs as`: Pod → ServiceAccount (hidden by default, toggle with the `SA` chip)
-- **Diagnostics on the nodes**: selectors that match nothing (with near-miss detection for typos), references to objects that do not exist, ImagePullBackOff/CrashLoopBackOff/OOMKilled, and pods that cannot be scheduled.
+- **Kind filters**: the coloured chips above the graph (`ING`, `SVC`, `DEP`, `STS`, `DS`, `RS`, `POD`, `CM`, `SEC`, `PVC`, `SA`) show or hide a kind; the colours match the badges on the nodes. The **`?`** button opens a legend that explains every kind, *Whole chain* vs *Direct*, and the line types.
+- **Diagnostics on the nodes**: selectors that match nothing (with near-miss detection for typos), references to objects that do not exist, ImagePullBackOff/CrashLoopBackOff/OOMKilled, and pods that cannot be scheduled. Built-in objects that are fine by design (the `kube-root-ca.crt` ConfigMap in every pod's token volume, the selector-less `kubernetes` Service in `default`) are not flagged.
 - **Details panel**: a plain-language explanation per kind (what it is, which fields matter, common pitfalls), labels, the matching `kubectl` commands (click to copy), events and YAML.
 - **Highlight the whole chain**: select an object and everything it is part of lights up, from Ingress to ConfigMap. The arrows are followed in their direction (with Pods as the pivot), so a shared Secret or ServiceAccount does not light up the entire namespace. **Direct** shows only the immediate neighbours.
 - **Live logs** for pods (Logs tab): follows the stream, container picker, `--previous` for the run before a crash, filter, error/warning colouring, autoscroll that pauses when you scroll up, and the matching `kubectl logs` command. Drag the panel edge to make it wider.
@@ -27,6 +28,7 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 - **Write actions with a dry-run first**: *scale* (Deployment, StatefulSet) and *rollout restart* (also DaemonSet). Kubescope sends the change as a server-side dry-run and shows the diff, the patch and the equivalent `kubectl` command. Apply sends exactly that patch, pinned to the reviewed `resourceVersion`: if the object changed in the meantime, the API server rejects it and you review again. Warnings for scaling to 0 and for HorizontalPodAutoscalers that would override your replica count.
 - **Production guard**: contexts whose name looks like production (`prod`, `production`, `prd`, `live`) get a red marker, and every change requires typing the object name.
 - Secrets are loaded as metadata only (metadata informer), never with their values.
+- **Light, dark and system theme**: the three buttons at the right of the header. *System* follows your OS setting live; the choice is remembered.
 
 ## Project layout
 
@@ -75,17 +77,17 @@ Every push and pull request runs the Go and frontend tests, then builds the app 
 
 ## Releasing
 
-Push a version tag, or create a release with a new `v*` tag in the GitHub UI:
+First set `productVersion` in `wails.json` to the new version (it ends up in the app metadata; the CI does not take it from the tag). Then push a version tag, or create a release with a new `v*` tag in the GitHub UI:
 
 ```bash
-git tag -a v0.1.0 -m "Kubescope v0.1.0" && git push origin v0.1.0
+git tag -a v0.2.0 -m "Kubescope v0.2.0" && git push origin v0.2.0
 ```
 
 The CI then builds all three platforms and attaches the packages and `SHA256SUMS` to the release. If a tag build did not start, run the *CI* workflow manually on the tag (Actions → CI → Run workflow).
 
 ## Practice
 
-With a local cluster (kind, k3d, minikube or Docker Desktop):
+With a local cluster (kind, k3d, minikube, Docker Desktop or OrbStack with Kubernetes enabled, context `orbstack`):
 
 ```bash
 kind create cluster

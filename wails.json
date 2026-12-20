@@ -8,7 +8,7 @@
   "frontend:dev:serverUrl": "auto",
   "info": {
     "productName": "Kubescope",
-    "productVersion": "0.1.0",
+    "productVersion": "0.2.0",
     "comments": "A Kubernetes UI that explains what it shows",
     "copyright": "Copyright © 2026 nicodeboer. Licensed under Apache-2.0."
   }
