@@ -75,6 +75,8 @@ go test ./...                  # relationship engine, kubectl explanations
 
 Every push and pull request runs the Go and frontend tests, then builds the app for Linux, macOS (universal) and Windows with Wails. The binaries are attached to the workflow run as artifacts (unsigned: macOS and Windows will warn on first start).
 
+A separate *Security* workflow runs CodeQL (Go, TypeScript/JavaScript and GitHub Actions), `govulncheck` for the Go code, `npm audit` for the production frontend dependencies, and a dependency review on pull requests. It runs on every push and pull request to `main` and weekly. Dependabot checks Go, npm and GitHub Actions dependencies weekly (`.github/dependabot.yml`), and Dependabot alerts and security updates are enabled for the repository.
+
 ## Releasing
 
 First set `productVersion` in `wails.json` to the new version (it ends up in the app metadata; the CI does not take it from the tag). Then push a version tag, or create a release with a new `v*` tag in the GitHub UI:
