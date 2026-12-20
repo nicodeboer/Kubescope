@@ -29,7 +29,7 @@ jobs:
       matrix:
         include:
           - language: go
-            build-mode: none
+            build-mode: manual
           - language: javascript-typescript
             build-mode: none
           - language: actions
@@ -37,10 +37,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - if: matrix.language == 'go'
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
+
+      # frontend/dist only holds a placeholder in git; that is enough for the go:embed in main.go
+      - if: matrix.build-mode == 'manual'
+        name: Build Go
+        run: go build ./...
 
       - uses: github/codeql-action/analyze@v4
         with:
