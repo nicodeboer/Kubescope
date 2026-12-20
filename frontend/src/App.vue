@@ -6,7 +6,9 @@ import type { graph, kube } from '../wailsjs/go/models'
 import GraphView from './components/GraphView.vue'
 import type { Highlight } from './lib/chain'
 import DetailsPanel from './components/DetailsPanel.vue'
+import LegendPanel from './components/LegendPanel.vue'
 import { kindStyle } from './lib/kinds'
+import { themePref } from './lib/theme'
 
 const contexts = ref<kube.ContextInfo[]>([])
 const context = ref('')
@@ -24,6 +26,7 @@ const highlight = ref<Highlight>('chain')
 const production = ref(false)
 const writesEnabled = ref(false)
 const toast = ref('')
+const showLegend = ref(false)
 
 async function toggleWrites() {
   try {
@@ -138,6 +141,20 @@ onUnmounted(() => EventsOff('graph:changed'))
       <span v-if="production" class="prod" title="The context name looks like production: changes need extra confirmation">production</span>
       <span v-if="problems" class="problems">{{ problems }} problem{{ problems > 1 ? 's' : '' }}</span>
       <span v-if="loading" class="muted">connecting…</span>
+      <div class="theme" role="radiogroup" aria-label="Colour theme">
+        <button role="radio" :aria-checked="themePref === 'system'" :class="{ on: themePref === 'system' }"
+          title="System theme (follows your Mac setting)" @click="themePref = 'system'">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>
+        </button>
+        <button role="radio" :aria-checked="themePref === 'light'" :class="{ on: themePref === 'light' }"
+          title="Light theme" @click="themePref = 'light'">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></svg>
+        </button>
+        <button role="radio" :aria-checked="themePref === 'dark'" :class="{ on: themePref === 'dark' }"
+          title="Dark theme" @click="themePref = 'dark'">
+          <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
+        </button>
+      </div>
     </header>
 
     <div v-if="error" class="error">{{ error }}</div>
@@ -151,8 +168,9 @@ onUnmounted(() => EventsOff('graph:changed'))
           </div>
           <div class="kinds">
             <button v-for="(s, kind) in kindStyle" :key="kind" class="chip" :class="{ off: hiddenKinds.includes(kind) }"
-              :style="{ '--c': s.color }" :title="kind" @click="toggleKind(kind)">{{ s.short }}</button>
+              :style="{ '--c': s.color }" :title="kind + ': ' + s.description" @click="toggleKind(kind)">{{ s.short }}</button>
           </div>
+          <button class="legend-btn" title="Legend: what the objects, buttons and lines mean" @click="showLegend = true">?</button>
         </div>
         <GraphView :graph="g" :selected-id="selectedNode?.id ?? null" :hidden-kinds="hiddenKinds" :highlight="highlight"
           @select-node="(n) => { selectedNode = n; selectedEdge = null }"
@@ -164,6 +182,7 @@ onUnmounted(() => EventsOff('graph:changed'))
       <DetailsPanel :node="selectedNode" :edge="selectedEdge" :nodes-by-id="nodesById" :version="version" :writes-enabled="writesEnabled" @applied="onApplied" />
     </main>
     <div v-if="toast" class="toast">{{ toast }}</div>
+    <LegendPanel v-if="showLegend" @close="showLegend = false" />
   </div>
 </template>
 
@@ -173,8 +192,8 @@ header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; bord
 .logo { color: var(--accent); font-size: 16px; }
 label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .mode { font-size: 12px; color: var(--ok); border: 1px solid var(--ok); border-radius: 999px; padding: 2px 10px; background: none; }
-.mode.writes { color: #0f172a; background: var(--warning); border-color: var(--warning); font-weight: 600; }
-.prod { font-size: 12px; font-weight: 700; color: #0f172a; background: var(--error); border-radius: 999px; padding: 2px 8px; text-transform: uppercase; }
+.mode.writes { color: var(--on-accent); background: var(--warning); border-color: var(--warning); font-weight: 600; }
+.prod { font-size: 12px; font-weight: 700; color: var(--on-accent); background: var(--error); border-radius: 999px; padding: 2px 8px; text-transform: uppercase; }
 .app.is-prod header { box-shadow: inset 0 3px 0 var(--error); }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--ok); color: var(--text); padding: 10px 16px; border-radius: 8px; z-index: 50; }
 .problems { font-size: 12px; color: var(--error); border: 1px solid var(--error); border-radius: 999px; padding: 2px 8px; }
@@ -189,7 +208,14 @@ label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .kinds { background: var(--panel); border-radius: 6px; display: flex; gap: 4px; }
 .chip { padding: 2px 7px; font-size: 11px; font-weight: 700; color: var(--c); border-color: var(--c); }
 .chip.off { opacity: 0.35; border-color: var(--border); }
-.error { padding: 8px 16px; color: var(--error); background: rgba(248, 113, 113, 0.08); border-bottom: 1px solid var(--border); white-space: pre-wrap; }
+.legend-btn { font-size: 12px; font-weight: 700; padding: 2px 9px; }
+.theme { margin-left: auto; display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.theme button { display: grid; place-items: center; padding: 4px 7px; border: none; border-radius: 0; background: none; color: var(--muted); }
+.theme button + button { border-left: 1px solid var(--border); }
+.theme button:hover { color: var(--text); }
+.theme button.on { background: var(--panel-2); color: var(--accent); }
+.theme svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.error { padding: 8px 16px; color: var(--error); background: var(--error-bg); border-bottom: 1px solid var(--border); white-space: pre-wrap; }
 main { flex: 1; display: grid; min-height: 0; }
 .divider { cursor: col-resize; background: var(--border); opacity: 0.4; }
 .divider:hover { opacity: 1; background: var(--accent); }

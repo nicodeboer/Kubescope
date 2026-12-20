@@ -134,7 +134,7 @@ onUnmounted(() => {
 .bar label { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 4px; }
 .filter { flex: 1; min-width: 80px; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
 .cmd { text-align: left; white-space: pre-wrap; word-break: break-all; }
-.out { flex: 1; min-height: 200px; overflow: auto; background: #0b1222; border-radius: 6px; padding: 8px; line-height: 1.45; white-space: pre; }
+.out { flex: 1; min-height: 200px; overflow: auto; background: var(--code-bg); border-radius: 6px; padding: 8px; line-height: 1.45; white-space: pre; }
 .out > div { width: max-content; min-width: 100%; }
 .out .err { color: var(--error); }
 .out .warn { color: var(--warning); }

@@ -214,8 +214,8 @@ p, li { line-height: 1.5; }
 ul { padding-left: 18px; margin: 4px 0; }
 .kind { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
 .muted { color: var(--muted); }
-.warning { padding: 8px 10px; border-radius: 6px; margin-bottom: 6px; border: 1px solid var(--warning); background: rgba(251, 191, 36, 0.08); }
-.warning.error { border-color: var(--error); background: rgba(248, 113, 113, 0.08); }
+.warning { padding: 8px 10px; border-radius: 6px; margin-bottom: 6px; border: 1px solid var(--warning); background: var(--warning-bg); }
+.warning.error { border-color: var(--error); background: var(--error-bg); }
 .hint { margin-top: 4px; color: var(--muted); font-size: 12px; }
 .labels { display: flex; flex-wrap: wrap; gap: 6px; }
 .labels code { background: var(--panel-2); padding: 2px 6px; border-radius: 4px; }
@@ -232,5 +232,5 @@ section.actions .row { display: flex; align-items: center; justify-content: spac
 section.actions input { width: 70px; margin-left: 6px; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
 section.actions label { color: var(--muted); }
 .small { font-size: 12px; }
-pre { background: #0b1222; padding: 10px; border-radius: 6px; overflow-x: auto; }
+pre { background: var(--code-bg); padding: 10px; border-radius: 6px; overflow-x: auto; }
 </style>

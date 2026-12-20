@@ -9,6 +9,7 @@ import ResourceNode from './ResourceNode.vue'
 import { layout } from '../lib/layout'
 import { edgeStyle, styleFor } from '../lib/kinds'
 import { chainOf, type Highlight } from '../lib/chain'
+import { resolvedTheme } from '../lib/theme'
 
 const props = defineProps<{
   graph: graph.Graph | null
@@ -63,7 +64,7 @@ const flowEdges = computed<Edge[]>(() =>
     const focus = lit && !!related.value
     return {
       id: e.id, source: e.source, target: e.target, data: e,
-      label: st.label, labelBgStyle: { fill: '#0f172a' }, labelStyle: { fill: st.color, fontSize: '11px' },
+      label: st.label, labelBgStyle: { fill: 'var(--bg)' }, labelStyle: { fill: st.color, fontSize: '11px' },
       style: { stroke: st.color, strokeWidth: focus ? 2.4 : 1.6, strokeDasharray: st.dashed ? '5 4' : undefined, opacity: lit ? 1 : 0.12 },
       zIndex: focus ? 1 : 0,
       markerEnd: { type: MarkerType.ArrowClosed, color: st.color },
@@ -108,14 +109,14 @@ function minimapColor(n: Node) {
     <template #node-resource="p">
       <ResourceNode :data="p.data" :selected="p.data.id === selectedId" />
     </template>
-    <Background pattern-color="#1e293b" :gap="20" />
+    <Background :pattern-color="resolvedTheme === 'light' ? '#cbd5e1' : '#1e293b'" :gap="20" />
     <Controls :show-interactive="false" />
-    <MiniMap :node-color="minimapColor" mask-color="rgba(15,23,42,0.6)" class="minimap" pannable zoomable />
+    <MiniMap :node-color="minimapColor" :mask-color="resolvedTheme === 'light' ? 'rgba(241,245,249,0.6)' : 'rgba(15,23,42,0.6)'" class="minimap" pannable zoomable />
   </VueFlow>
 </template>
 
 <style>
-.vue-flow__minimap.minimap { background: #0b1222; border: 1px solid var(--border); border-radius: 6px; }
+.vue-flow__minimap.minimap { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; }
 .vue-flow .vue-flow__controls { box-shadow: none; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .vue-flow .vue-flow__controls .vue-flow__controls-button { background: var(--panel-2); border-bottom: 1px solid var(--border); }
 .vue-flow .vue-flow__controls .vue-flow__controls-button svg { fill: var(--text); }

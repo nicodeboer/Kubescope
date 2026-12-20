@@ -44,7 +44,7 @@ const level = computed(() => {
 .status { color: var(--muted); font-size: 12px; }
 .dot {
   width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
-  font-weight: 700; font-size: 12px; color: #0f172a;
+  font-weight: 700; font-size: 12px; color: var(--on-accent);
 }
 .error .dot { background: var(--error); }
 .warning .dot { background: var(--warning); }

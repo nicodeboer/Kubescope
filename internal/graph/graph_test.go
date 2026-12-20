@@ -146,6 +146,42 @@ func TestDefaultServiceAccountShownWhenUsed(t *testing.T) {
 	}
 }
 
+func TestKubeRootCAProjectedVolumeHidden(t *testing.T) {
+	in := Input{
+		Namespace:  ns,
+		ConfigMaps: []*corev1.ConfigMap{{ObjectMeta: meta("kube-root-ca.crt", nil)}},
+		Pods: []*corev1.Pod{{ObjectMeta: meta("p", nil), Spec: corev1.PodSpec{
+			Volumes: []corev1.Volume{{Name: "kube-api-access", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
+				Sources: []corev1.VolumeProjection{{ConfigMap: &corev1.ConfigMapProjection{
+					LocalObjectReference: corev1.LocalObjectReference{Name: "kube-root-ca.crt"}}}}}}}},
+		}}},
+	}
+	nodes, edges := index(Build(in))
+	if n, ok := nodes["ConfigMap/shop/kube-root-ca.crt"]; ok {
+		t.Errorf("kube-root-ca.crt should be hidden, got %+v", n)
+	}
+	if _, ok := edges["mounts Pod/shop/p ConfigMap/shop/kube-root-ca.crt"]; ok {
+		t.Error("projected kube-root-ca.crt should not get an edge")
+	}
+}
+
+func TestAPIServerServiceNoWarning(t *testing.T) {
+	in := Input{
+		Namespace: "default",
+		Services: []*corev1.Service{
+			{ObjectMeta: metav1.ObjectMeta{Name: "kubernetes", Namespace: "default"}},
+			{ObjectMeta: metav1.ObjectMeta{Name: "manual", Namespace: "default"}},
+		},
+	}
+	nodes, _ := index(Build(in))
+	if w := nodes["Service/default/kubernetes"].Warnings; len(w) != 0 {
+		t.Errorf("default/kubernetes should have no warnings, got %+v", w)
+	}
+	if w := nodes["Service/default/manual"].Warnings; len(w) != 1 {
+		t.Errorf("other selectorless Service should still warn, got %+v", w)
+	}
+}
+
 func TestEdgeReasonsMerge(t *testing.T) {
 	ref := func(key string) corev1.EnvVar {
 		return corev1.EnvVar{Name: key, ValueFrom: &corev1.EnvVarSource{ConfigMapKeyRef: &corev1.ConfigMapKeySelector{

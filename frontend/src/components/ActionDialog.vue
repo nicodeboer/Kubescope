@@ -103,29 +103,29 @@ async function copy() {
 </template>
 
 <style scoped>
-.overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.7); display: grid; place-items: center; z-index: 100; }
+.overlay { position: fixed; inset: 0; background: var(--overlay); display: grid; place-items: center; z-index: 100; }
 .dialog { width: min(760px, 92vw); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px 22px; }
 h2 { margin: 4px 0 8px; font-size: 18px; }
 h3 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 p { line-height: 1.5; }
 .dry { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
-.warn { padding: 8px 10px; border: 1px solid var(--warning); background: rgba(251, 191, 36, 0.08); border-radius: 6px; margin: 6px 0; }
+.warn { padding: 8px 10px; border: 1px solid var(--warning); background: var(--warning-bg); border-radius: 6px; margin: 6px 0; }
 .cmd { width: 100%; text-align: left; }
-.diff { background: #0b1222; padding: 8px 0; border-radius: 6px; overflow-x: auto; margin: 0; }
+.diff { background: var(--code-bg); padding: 8px 0; border-radius: 6px; overflow-x: auto; margin: 0; }
 .diff div { padding: 0 10px; white-space: pre; }
-.diff .add { background: rgba(74, 222, 128, 0.12); color: var(--ok); }
-.diff .del { background: rgba(248, 113, 113, 0.12); color: var(--error); }
+.diff .add { background: var(--ok-tint); color: var(--ok); }
+.diff .del { background: var(--error-tint); color: var(--error); }
 .diff .hunk { color: var(--accent); }
 .diff .file { color: var(--muted); }
 details { margin-top: 10px; }
 summary { cursor: pointer; color: var(--muted); }
-details pre { background: #0b1222; padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; }
+details pre { background: var(--code-bg); padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; }
 .small { font-size: 12px; }
 .muted { color: var(--muted); }
-.prod { margin-top: 14px; padding: 10px; border: 1px solid var(--error); border-radius: 6px; background: rgba(248, 113, 113, 0.08); }
+.prod { margin-top: 14px; padding: 10px; border: 1px solid var(--error); border-radius: 6px; background: var(--error-bg); }
 .prod input { display: block; margin-top: 6px; width: 100%; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
 .error { color: var(--error); }
 footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.apply { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+.apply { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
 .apply:disabled { opacity: 0.4; cursor: not-allowed; }
 </style>

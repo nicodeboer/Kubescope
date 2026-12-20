@@ -241,7 +241,10 @@ func (b *builder) serviceEdges(in Input) {
 	for _, svc := range in.Services {
 		id := NodeID("Service", svc.Namespace, svc.Name)
 		if len(svc.Spec.Selector) == 0 {
-			if svc.Spec.Type != corev1.ServiceTypeExternalName {
+			// default/kubernetes has no selector on purpose: the API server
+			// maintains its own endpoints.
+			apiServer := svc.Namespace == "default" && svc.Name == "kubernetes"
+			if svc.Spec.Type != corev1.ServiceTypeExternalName && !apiServer {
 				b.nodes[id].Warnings = append(b.nodes[id].Warnings, Warning{
 					Severity: SeverityWarning,
 					Message:  "Service has no selector: endpoints must be managed by hand",
@@ -351,7 +354,9 @@ func (b *builder) podReferenceEdges(in Input, saExists map[string]bool) {
 				b.edge(EdgeMounts, id, t.ID, fmt.Sprintf("volume %q", v.Name))
 			case v.Projected != nil:
 				for _, s := range v.Projected.Sources {
-					if s.ConfigMap != nil {
+					// Every pod gets kube-root-ca.crt via its service account token
+					// volume; linking it only adds noise.
+					if s.ConfigMap != nil && s.ConfigMap.Name != "kube-root-ca.crt" {
 						b.optionalRef(id, "ConfigMap", s.ConfigMap.Name, s.ConfigMap.Optional, EdgeMounts, fmt.Sprintf("projected volume %q", v.Name))
 					}
 					if s.Secret != nil {
