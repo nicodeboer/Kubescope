@@ -20,7 +20,7 @@
   "devDependencies": {
     "@babel/types": "^8.1.8",
     "@vitejs/plugin-vue": "^6.0.0",
-    "typescript": "^7.1.2",
+    "typescript": "~5.9.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.4.4"
