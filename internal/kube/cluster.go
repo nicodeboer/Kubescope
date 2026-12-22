@@ -74,8 +74,11 @@ type Cluster struct {
 	cancel   context.CancelFunc
 	onChange func()
 
-	// namespaces is nil when the user may not list namespaces.
-	namespaces informers.SharedInformerFactory
+	// namespaces watches the namespace list. Users who may list but not watch
+	// namespaces get namespaceList instead, read once when connecting. Both
+	// are nil when listing is not allowed.
+	namespaces    informers.SharedInformerFactory
+	namespaceList []string
 
 	viewMu  sync.Mutex
 	all     *view // set when the whole cluster may be watched
@@ -141,6 +144,9 @@ func connect(ctx context.Context, contextName string, client kubernetes.Interfac
 			return nil, fmt.Errorf("context %q: %w", contextName, err)
 		}
 		c.namespaces = f
+	} else {
+		// Just try it: an error means the user has to type a namespace.
+		c.namespaceList = listNamespaces(ctx, client)
 	}
 	delete(denied, namespaceKind.kind)
 	if len(denied) == 0 {
@@ -150,6 +156,23 @@ func connect(ctx context.Context, contextName string, client kubernetes.Interfac
 		}
 	}
 	return c, nil
+}
+
+// listNamespaces returns the sorted namespace names, or nil if they cannot
+// be listed.
+func listNamespaces(ctx context.Context, client kubernetes.Interface) []string {
+	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
+	defer cancel()
+	list, err := client.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(list.Items))
+	for _, n := range list.Items {
+		out = append(out, n.Name)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // changed coalesces bursts of events (a rollout produces dozens) into one
@@ -187,13 +210,13 @@ func (c *Cluster) Close() {
 func (c *Cluster) ClusterWide() bool { return c.all != nil }
 
 // CanListNamespaces reports whether Namespaces can return anything.
-func (c *Cluster) CanListNamespaces() bool { return c.namespaces != nil }
+func (c *Cluster) CanListNamespaces() bool { return c.namespaces != nil || c.namespaceList != nil }
 
 // Namespaces returns the namespace names, sorted. It is empty (not nil) when
 // the user may not list them.
 func (c *Cluster) Namespaces() ([]string, error) {
 	if c.namespaces == nil {
-		return []string{}, nil
+		return append([]string{}, c.namespaceList...), nil
 	}
 	list, err := c.namespaces.Core().V1().Namespaces().Lister().List(labels.Everything())
 	if err != nil {

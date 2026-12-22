@@ -12,6 +12,7 @@ export const nl: Record<string, string> = {
   '1 problem': '1 probleem',
   '{n} problems': '{n} problemen',
   'loading…': 'laden…',
+  'Nothing to show: this namespace only has hidden kinds ({kinds}). Click a badge above to show them.': 'Niets te tonen: deze namespace heeft alleen verborgen soorten ({kinds}). Klik hierboven op een label om ze te tonen.',
   'type a namespace': 'typ een namespace',
   'You have no rights to list namespaces: type the name and press Enter': 'Je mag de namespaces niet opvragen: typ de naam en druk op Enter',
   'You have no rights to list namespaces in this cluster. Type a namespace above and press Enter.': 'Je mag de namespaces van dit cluster niet opvragen. Typ hierboven een namespace en druk op Enter.',
