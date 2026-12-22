@@ -1,8 +1,10 @@
 package kube
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +19,14 @@ func TestConnectReportsWhyResourcesFailed(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/version" {
 			fmt.Fprint(w, `{"gitVersion":"v1.33.0"}`)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/selfsubjectaccessreviews") {
+			// Claim the rights (except listing namespaces), then refuse anyway.
+			body, _ := io.ReadAll(r.Body)
+			allowed := !bytes.Contains(body, []byte("namespaces"))
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprintf(w, `{"kind":"SelfSubjectAccessReview","apiVersion":"authorization.k8s.io/v1","status":{"allowed":%t}}`, allowed)
 			return
 		}
 		w.WriteHeader(http.StatusForbidden)
@@ -42,7 +52,7 @@ contexts: [{name: test, context: {cluster: c, user: u}}]
 	if err == nil {
 		t.Fatal("expected an error")
 	}
-	for _, want := range []string{"namespaces: ", "secrets: ", "nope, forbidden"} {
+	for _, want := range []string{"Pod: ", "Secret: ", "nope, forbidden"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error misses %q:\n%v", want, err)
 		}

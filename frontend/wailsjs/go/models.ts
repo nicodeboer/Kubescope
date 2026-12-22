@@ -120,6 +120,7 @@ export namespace graph {
 	export class Graph {
 	    nodes: Node[];
 	    edges: Edge[];
+	    unreadable: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Graph(source);
@@ -129,6 +130,7 @@ export namespace graph {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.nodes = this.convertValues(source["nodes"], Node);
 	        this.edges = this.convertValues(source["edges"], Edge);
+	        this.unreadable = source["unreadable"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -313,6 +315,7 @@ export namespace main {
 	    context: string;
 	    namespaces: string[];
 	    production: boolean;
+	    canListNamespaces: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ConnectResult(source);
@@ -323,6 +326,7 @@ export namespace main {
 	        this.context = source["context"];
 	        this.namespaces = source["namespaces"];
 	        this.production = source["production"];
+	        this.canListNamespaces = source["canListNamespaces"];
 	    }
 	}
 	export class Details {

@@ -17,6 +17,7 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 ## Features
 
 - **Contexts and namespaces** from your own kubeconfig (`KUBECONFIG` or `~/.kube/config`). Kubescope stores no credentials of its own.
+- **Works with limited rights**: Kubescope asks the API server what you may read (`SelfSubjectAccessReview`, the same as `kubectl auth can-i`). Without cluster-wide rights it loads per namespace and skips the kinds you cannot read; without the right to list namespaces you type the name, which is remembered per context.
 - **Live relationship graph** per namespace, driven by informers (watch) and debounced to the UI:
   - `owns`: ownerReferences (Deployment → ReplicaSet → Pod)
   - `selects`: Service selector → Pods

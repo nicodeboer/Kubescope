@@ -39,7 +39,14 @@ func (c *Cluster) YAML(kind, namespace, name string) (string, error) {
 }
 
 func (c *Cluster) object(kind, ns, name string) (runtime.Object, error) {
-	f := c.factory
+	v, err := c.view(ns)
+	if err != nil {
+		return nil, err
+	}
+	if v.denied[kind] {
+		return nil, i18n.Errorf("you have no list/watch rights on %s in namespace %q", kind, ns)
+	}
+	f := v.factory
 	switch kind {
 	case "Deployment":
 		return f.Apps().V1().Deployments().Lister().Deployments(ns).Get(name)
@@ -62,7 +69,7 @@ func (c *Cluster) object(kind, ns, name string) (runtime.Object, error) {
 	case "ServiceAccount":
 		return f.Core().V1().ServiceAccounts().Lister().ServiceAccounts(ns).Get(name)
 	case "Secret":
-		return c.meta.ForResource(secretsGVR).Lister().ByNamespace(ns).Get(name)
+		return v.meta.ForResource(secretsGVR).Lister().ByNamespace(ns).Get(name)
 	}
 	return nil, i18n.Errorf("unsupported kind %q", kind)
 }

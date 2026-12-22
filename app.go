@@ -114,6 +114,8 @@ type ConnectResult struct {
 	Namespaces []string `json:"namespaces"`
 	// Production is true when the context name looks like production.
 	Production bool `json:"production"`
+	// CanListNamespaces is false when the user has to type a namespace.
+	CanListNamespaces bool `json:"canListNamespaces"`
 }
 
 // Connect switches to a kubeconfig context and starts watching it.
@@ -127,7 +129,11 @@ func (a *App) Connect(contextName string) (ConnectResult, error) {
 		a.record(start, command, false, err.Error(), "")
 		return ConnectResult{}, err
 	}
-	a.record(start, command, true, i18n.T("Connected to context %s", contextName), "")
+	summary := i18n.T("Connected to context %s", contextName)
+	if !c.ClusterWide() {
+		summary = i18n.T("Connected to context %s (no cluster-wide read rights: loading per namespace)", contextName)
+	}
+	a.record(start, command, true, summary, "")
 	a.StopLogs()
 	a.mu.Lock()
 	if a.cluster != nil {
@@ -141,7 +147,8 @@ func (a *App) Connect(contextName string) (ConnectResult, error) {
 	a.planMu.Unlock()
 
 	ns, err := c.Namespaces()
-	return ConnectResult{Context: contextName, Namespaces: ns, Production: kube.LooksLikeProduction(contextName)}, err
+	return ConnectResult{Context: contextName, Namespaces: ns, Production: kube.LooksLikeProduction(contextName),
+		CanListNamespaces: c.CanListNamespaces()}, err
 }
 
 // Namespaces lists namespaces of the connected cluster.

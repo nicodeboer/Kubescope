@@ -27,7 +27,7 @@
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; height: 100%; }
 code, pre, .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-button, select {
+button, select, label > input {
   font: inherit; color: var(--text); background: var(--panel-2);
   border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px;
 }

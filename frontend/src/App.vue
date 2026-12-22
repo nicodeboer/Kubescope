@@ -16,6 +16,10 @@ const contexts = ref<kube.ContextInfo[]>([])
 const context = ref('')
 const namespaces = ref<string[]>([])
 const namespace = ref('')
+// Without the right to list namespaces the user types one; it is remembered per context.
+const connected = ref(false)
+const canListNamespaces = ref(true)
+const namespaceKey = () => `kubescope.namespace.${context.value}`
 const g = ref<graph.Graph | null>(null)
 const version = ref(0)
 const loading = ref(false)
@@ -93,13 +97,22 @@ async function connect() {
   loading.value = true
   error.value = ''
   g.value = null
+  connected.value = false
+  namespaces.value = []
+  namespace.value = ''
+  selectedNode.value = null
+  selectedEdge.value = null
   try {
     const res = await Connect(context.value)
     namespaces.value = res.namespaces
     production.value = res.production
     writesEnabled.value = false // the backend resets this on every connect
     const preferred = contexts.value.find((c) => c.name === context.value)?.namespace
-    namespace.value = [preferred, 'default', res.namespaces[0]].find((n) => n && res.namespaces.includes(n)) ?? ''
+    connected.value = true
+    canListNamespaces.value = res.canListNamespaces
+    namespace.value = res.canListNamespaces
+      ? [preferred, 'default', res.namespaces[0]].find((n) => n && res.namespaces.includes(n)) ?? ''
+      : localStorage.getItem(namespaceKey()) || preferred || ''
     await refresh()
   } catch (e) {
     error.value = String(e)
@@ -109,21 +122,31 @@ async function connect() {
 }
 
 async function refresh() {
-  if (!namespace.value) return
+  const wanted = namespace.value
+  if (!wanted) return
   try {
-    g.value = await Graph(namespace.value)
+    const result = await Graph(wanted)
+    if (wanted !== namespace.value) return // the user already moved on
+    g.value = result
+    error.value = ''
     version.value++
     // Keep the selection pointing at fresh data (status, warnings).
     if (selectedNode.value) selectedNode.value = nodesById.value.get(selectedNode.value.id) ?? null
   } catch (e) {
-    error.value = String(e)
+    if (wanted === namespace.value) error.value = String(e)
   }
 }
 
-function changeNamespace() {
+async function changeNamespace() {
   selectedNode.value = null
   selectedEdge.value = null
-  refresh()
+  g.value = null
+  error.value = ''
+  namespace.value = namespace.value.trim()
+  loading.value = true
+  await refresh()
+  loading.value = false
+  if (!canListNamespaces.value && g.value) localStorage.setItem(namespaceKey(), namespace.value)
 }
 
 function toggleKind(kind: string) {
@@ -161,16 +184,18 @@ onUnmounted(() => EventsOff('graph:changed'))
         </select>
       </label>
       <label>{{ t('Namespace') }}
-        <select v-model="namespace" :disabled="!namespaces.length" @change="changeNamespace">
+        <input v-if="connected && !canListNamespaces" v-model.lazy="namespace" :placeholder="t('type a namespace')" spellcheck="false"
+          :title="t('You have no rights to list namespaces: type the name and press Enter')" @change="changeNamespace" />
+        <select v-else v-model="namespace" :disabled="!namespaces.length" @change="changeNamespace">
           <option v-for="n in namespaces" :key="n" :value="n">{{ n }}</option>
         </select>
       </label>
-      <button class="mode" :class="{ writes: writesEnabled }" :disabled="!namespaces.length"
+      <button class="mode" :class="{ writes: writesEnabled }" :disabled="!connected"
         :title="writesEnabled ? t('Click to go back to read-only') : t('Click to allow scale and restart (always with a dry-run first)')"
         @click="toggleWrites">{{ writesEnabled ? t('writes enabled') : t('read-only') }}</button>
       <span v-if="production" class="prod" :title="t('The context name looks like production: changes need extra confirmation')">{{ t('production') }}</span>
       <span v-if="problems" class="problems">{{ problems === 1 ? t('1 problem') : t('{n} problems', { n: problems }) }}</span>
-      <span v-if="loading" class="muted">{{ t('connecting…') }}</span>
+      <span v-if="loading" class="muted">{{ t('loading…') }}</span>
       <button class="cmd-btn" :class="{ on: showCommands }" :title="t('Show the kubectl commands Kubescope runs and their results')" @click="showCommands = !showCommands">{{ t('kubectl activity') }}</button>
       <select v-model="language" class="language" :title="t('Language')" :aria-label="t('Language')">
         <option v-for="(name, code) in languages" :key="code" :value="code">{{ name }}</option>
@@ -192,6 +217,8 @@ onUnmounted(() => EventsOff('graph:changed'))
     </header>
 
     <div v-if="error" class="error">{{ error }}</div>
+    <div v-else-if="connected && !canListNamespaces && !namespace" class="notice">{{ t('You have no rights to list namespaces in this cluster. Type a namespace above and press Enter.') }}</div>
+    <div v-else-if="g?.unreadable.length" class="notice">{{ t('No read access in this namespace to: {kinds}. These are left out or shown as “no read access”.', { kinds: g.unreadable.join(', ') }) }}</div>
 
     <main :style="{ gridTemplateColumns: `1fr 5px ${panelWidth}px` }">
       <div class="canvas">
@@ -257,6 +284,7 @@ label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .theme button.on { background: var(--panel-2); color: var(--accent); }
 .theme svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .error { padding: 8px 16px; color: var(--error); background: var(--error-bg); border-bottom: 1px solid var(--border); white-space: pre-wrap; }
+.notice { padding: 8px 16px; color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--border); }
 main { flex: 1; display: grid; min-height: 0; }
 .divider { cursor: col-resize; background: var(--border); opacity: 0.4; }
 .divider:hover { opacity: 1; background: var(--accent); }

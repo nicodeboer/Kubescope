@@ -72,6 +72,8 @@ type Edge struct {
 type Graph struct {
 	Nodes []Node `json:"nodes"`
 	Edges []Edge `json:"edges"`
+	// Unreadable lists the kinds the user has no rights to read here.
+	Unreadable []string `json:"unreadable"`
 }
 
 // Input holds all objects of one namespace. Secrets are metadata only:
@@ -89,6 +91,9 @@ type Input struct {
 	Secrets         []*metav1.PartialObjectMetadata
 	PVCs            []*corev1.PersistentVolumeClaim
 	ServiceAccounts []*corev1.ServiceAccount
+	// Unreadable holds the kinds that could not be loaded. For those, "not in
+	// the input" does not mean "does not exist".
+	Unreadable map[string]bool
 }
 
 // NodeID returns the stable id used for an object.
@@ -97,9 +102,10 @@ func NodeID(kind, namespace, name string) string {
 }
 
 type builder struct {
-	ns    string
-	nodes map[string]*Node
-	edges map[string]Edge
+	ns         string
+	nodes      map[string]*Node
+	edges      map[string]Edge
+	unreadable map[string]bool
 }
 
 func (b *builder) add(kind string, meta metav1.Object, status string) *Node {
@@ -117,10 +123,16 @@ func (b *builder) add(kind string, meta metav1.Object, status string) *Node {
 }
 
 // ref returns the node for a referenced object, creating a "missing"
-// placeholder if it does not exist.
+// placeholder if it does not exist. If the kind cannot be read, nobody knows
+// whether it exists, so the placeholder says that instead.
 func (b *builder) ref(kind, name string) *Node {
 	id := NodeID(kind, b.ns, name)
 	if n, ok := b.nodes[id]; ok {
+		return n
+	}
+	if b.unreadable[kind] {
+		n := &Node{ID: id, Kind: kind, Name: name, Namespace: b.ns, Status: i18n.T("no read access")}
+		b.nodes[id] = n
 		return n
 	}
 	n := &Node{
@@ -151,7 +163,7 @@ func (b *builder) edge(t EdgeType, from, to, reason string) {
 
 // Build computes the graph for one namespace.
 func Build(in Input) Graph {
-	b := &builder{ns: in.Namespace, nodes: map[string]*Node{}, edges: map[string]Edge{}}
+	b := &builder{ns: in.Namespace, nodes: map[string]*Node{}, edges: map[string]Edge{}, unreadable: in.Unreadable}
 
 	for _, d := range in.Deployments {
 		b.add("Deployment", d, deploymentStatus(d))
@@ -264,7 +276,7 @@ func (b *builder) serviceEdges(in Input) {
 					i18n.T("spec.selector %s matches the pod's labels", sel.String()))
 			}
 		}
-		if matched == 0 {
+		if matched == 0 && !in.Unreadable["Pod"] {
 			w := Warning{
 				Severity: SeverityError,
 				Message:  i18n.T("selector %s matches no pods: traffic to this Service goes nowhere", sel.String()),
@@ -417,7 +429,13 @@ func (b *builder) optionalRef(from, kind, name string, optional *bool, t EdgeTyp
 }
 
 func (b *builder) result() Graph {
-	g := Graph{Nodes: make([]Node, 0, len(b.nodes)), Edges: make([]Edge, 0, len(b.edges))}
+	g := Graph{Nodes: make([]Node, 0, len(b.nodes)), Edges: make([]Edge, 0, len(b.edges)), Unreadable: []string{}}
+	for kind, yes := range b.unreadable {
+		if yes {
+			g.Unreadable = append(g.Unreadable, kind)
+		}
+	}
+	sort.Strings(g.Unreadable)
 	for _, n := range b.nodes {
 		g.Nodes = append(g.Nodes, *n)
 	}

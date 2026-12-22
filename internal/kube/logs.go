@@ -10,6 +10,8 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes"
+
+	"kubescope/internal/i18n"
 )
 
 // LogOptions selects which log stream to read.
@@ -25,9 +27,13 @@ type LogOptions struct {
 
 // Containers lists the init and regular containers of a pod.
 func (c *Cluster) Containers(namespace, pod string) ([]string, error) {
-	p, err := c.factory.Core().V1().Pods().Lister().Pods(namespace).Get(pod)
+	obj, err := c.object("Pod", namespace, pod)
 	if err != nil {
 		return nil, err
+	}
+	p, ok := obj.(*corev1.Pod)
+	if !ok {
+		return nil, i18n.Errorf("unexpected object %T for pod %q", obj, pod)
 	}
 	var out []string
 	for _, ct := range p.Spec.InitContainers {
