@@ -16,8 +16,8 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 
 ## Features
 
-- **Contexts and namespaces** from your own kubeconfig (`KUBECONFIG` or `~/.kube/config`). Kubescope stores no credentials of its own.
-- **Works with limited rights**: Kubescope asks the API server what you may read (`SelfSubjectAccessReview`, the same as `kubectl auth can-i`). Without cluster-wide rights it loads per namespace and skips the kinds you cannot read; without the right to list namespaces you type the name, which is remembered per context.
+- **Contexts and namespaces** from your own kubeconfig (`KUBECONFIG` or `~/.kube/config`). Kubescope stores no credentials of its own, and logs in the way `kubectl` does, including exec plugins such as `kubelogin`.
+- **Works with limited rights**: Kubescope asks the API server what you may read (`SelfSubjectAccessReview`, the same as `kubectl auth can-i`). Without cluster-wide rights it loads per namespace and skips the kinds you cannot read; without the right to list namespaces you type the name, which is remembered per context. A banner names the kinds that were skipped; lines that depend on them are missing from the graph.
 - **Live relationship graph** per namespace, driven by informers (watch) and debounced to the UI:
   - `owns`: ownerReferences (Deployment → ReplicaSet → Pod)
   - `selects`: Service selector → Pods
@@ -38,6 +38,20 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 - **English and Dutch**: pick the language in the header, left of the theme buttons; the choice is remembered. English is the base language. Kubernetes terms and messages from the cluster stay as they are.
 - **Light, dark and system theme**: the three buttons at the right of the header. *System* follows your OS setting live; the choice is remembered.
 
+## Connection problems
+
+Kubescope uses your kubeconfig as it is. If `kubectl --context <name> get pods -n <namespace>` does not work, sign in first (on AKS: `az login`).
+
+- **"cannot reach cluster"**: the API server did not answer or refused the login. Check the VPN or network and your login.
+- **"not loaded within 30s"**: the login worked, but the first load did not finish. The message names each kind with the error, or says that it is still loading (slow connection or large cluster).
+- **No read rights**: see *Works with limited rights* above. After your rights change (for example after activating a role), switch to another context and back, or restart Kubescope.
+
+The full message is in the *kubectl activity* panel; *Copy* puts it on the clipboard.
+
+## Translations
+
+English is the base language and is written in the code. A new language needs a dictionary in `frontend/src/lib/` (like `nl.ts`), registered in `lib/i18n.ts`, and one in `internal/i18n/` (like `nl.go`), registered in `i18n.go`. The tests fail when a Dutch text is missing.
+
 ## Icon
 
 The source is `build/appicon.svg`. To regenerate the PNG and the Windows icon after changing it, run from the project root:
@@ -55,13 +69,14 @@ magick build/appicon.png -define icon:auto-resize=256,128,64,48,32,16 build/wind
 main.go, app.go           Wails app and bound methods (Contexts, Connect, Namespaces, Graph, Details,
                           StartLogs/StopLogs, SetWritesEnabled, SetLanguage, PlanAction/ApplyPlan, Activity/ClearActivity)
 internal/graph            Relationship engine: pure function, objects in → nodes/edges + warnings out
-internal/kube             kubeconfig, informers, events, YAML from the cache, write actions (dry-run/apply),
-                          log streams, activity log
+internal/kube             kubeconfig, access checks, informers (cluster-wide or per namespace), events,
+                          YAML from the cache, write actions (dry-run/apply), log streams, activity log
 internal/explain          Explanations per kind and kubectl equivalents
-internal/i18n             Translations of the backend texts (nl.go)
+internal/i18n             Translations of the backend texts (nl.go); English is written in the code
 frontend/src              Vue 3 + Vue Flow (graph) + dagre (layout); lib/chain.ts = chain logic,
                           lib/kinds.ts = kind colours and descriptions, lib/theme.ts = theme,
-                          lib/i18n.ts + nl.ts = translations
+                          lib/i18n.ts + nl.ts = translations,
+                          lib/activity.ts = copying an activity line
 build/                    App icon (appicon.svg/png, windows/icon.ico) and platform build files
 docs/                     README screenshots (light and dark)
 demo/broken-shop.yaml     Practice scenario with deliberate mistakes
@@ -69,8 +84,8 @@ demo/broken-shop.yaml     Practice scenario with deliberate mistakes
 
 ## Requirements
 
-- Go 1.24+ (go.mod asks for 1.26; with `GOTOOLCHAIN=auto` it is downloaded automatically)
-- Node 20+
+- Go 1.27+ (with an older Go from 1.21 on and `GOTOOLCHAIN=auto` it is downloaded automatically)
+- Node 22.18+ or 24.11+
 - Wails CLI: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
 - Linux: `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` (see `wails doctor`). macOS/Windows: nothing extra.
 
@@ -93,8 +108,8 @@ wails build -tags webkit2_41    # Linux
 Tests:
 
 ```bash
-go test ./...                  # relationship engine, kubectl explanations, write actions, logs, activity log
-(cd frontend && npm test)      # chain logic (vitest)
+go test ./...                  # relationship engine, explanations, access checks, write actions, logs, activity log, translations
+(cd frontend && npm test)      # chain logic and translations (vitest)
 ```
 
 ## CI
