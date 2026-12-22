@@ -29,7 +29,7 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 - **Details panel**: a plain-language explanation per kind (what it is, which fields matter, common pitfalls), labels, the matching `kubectl` commands (click to copy), events and YAML.
 - **Highlight the whole chain**: select an object and everything it is part of lights up, from Ingress to ConfigMap. The arrows are followed in their direction (with Pods as the pivot), so a shared Secret or ServiceAccount does not light up the entire namespace. **Direct** shows only the immediate neighbours.
 - **Live logs** for pods (Logs tab): follows the stream, container picker, `--previous` for the run before a crash, filter, error/warning colouring, autoscroll that pauses when you scroll up, and the matching `kubectl logs` command. Drag the panel edge to make it wider.
-- **kubectl activity**: the button in the header opens a scrollable panel at the bottom that lists every call Kubescope makes as the equivalent `kubectl` command, with the result (ok or error), the duration and the output (click an entry to expand it). Identical consecutive calls are merged into one entry with a counter; *Copy* puts one line on the clipboard, *Clear* empties the list. Drag the separator above the panel to make it taller or shorter; the height is remembered.
+- **kubectl activity**: the button in the header opens a scrollable panel at the bottom that lists every call Kubescope makes as the equivalent `kubectl` command, with the result (ok or error), the duration and the output (click an entry to expand it). Identical consecutive calls are merged into one entry with a counter; the copy icon puts one line on the clipboard, *Clear* empties the list. Drag the separator above the panel to make it taller or shorter; the height is remembered.
 - Click a **line** to see why two objects are related (e.g. `spec.selector app=web matches the pod's labels`).
 - **Read-only by default.** Click `read-only` in the header to enable writes for the current connection; every new connection starts read-only again, and the Go backend enforces this too.
 - **Write actions with a dry-run first**: *scale* (Deployment, StatefulSet) and *rollout restart* (also DaemonSet). Kubescope sends the change as a server-side dry-run and shows the diff, the patch and the equivalent `kubectl` command. Apply sends exactly that patch, pinned to the reviewed `resourceVersion`: if the object changed in the meantime, the API server rejects it and you review again. Warnings for scaling to 0 and for HorizontalPodAutoscalers that would override your replica count.
@@ -46,7 +46,7 @@ Kubescope uses your kubeconfig as it is. If `kubectl --context <name> get pods -
 - **"not loaded within 30s"**: the login worked, but the first load did not finish. The message names each kind with the error, or says that it is still loading (slow connection or large cluster).
 - **No read rights**: see *Works with limited rights* above. After your rights change (for example after activating a role), switch to another context and back, or restart Kubescope.
 
-The full message is in the *kubectl activity* panel; *Copy* puts it on the clipboard.
+The full message is in the *kubectl activity* panel; the copy icon puts it on the clipboard.
 
 ## Translations
 

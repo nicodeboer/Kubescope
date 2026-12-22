@@ -82,8 +82,10 @@ onUnmounted(() => EventsOff('activity'))
           <span v-if="e.count > 1" class="count">×{{ e.count }}</span>
           <span class="dur">{{ e.durationMs }} ms</span>
         </button>
-        <button class="copy" :title="t('Copy this line')" :aria-label="t('Copy this line')" @click="copy(e)">
-          {{ copiedId === e.id ? t('Copied ✓') : t('Copy') }}
+        <button class="copy" :class="{ done: copiedId === e.id }" :title="copiedId === e.id ? t('Copied ✓') : t('Copy this line')"
+          :aria-label="copiedId === e.id ? t('Copied ✓') : t('Copy this line')" @click="copy(e)">
+          <svg v-if="copiedId === e.id" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>
         </button>
         </div>
         <pre v-if="openIds.includes(e.id) && e.output" class="output">{{ e.output }}</pre>
@@ -102,8 +104,10 @@ onUnmounted(() => EventsOff('activity'))
 .row { border-bottom: 1px solid var(--border); }
 .line { display: flex; align-items: center; }
 .line:hover { background: var(--panel-2); }
-.copy { flex: none; margin-right: 8px; font-family: inherit; font-size: 11px; padding: 1px 8px; color: var(--muted); }
+.copy { flex: none; display: grid; place-items: center; margin-right: 8px; padding: 3px 5px; color: var(--muted); }
 .copy:hover { color: var(--text); }
+.copy.done { color: var(--ok); }
+.copy svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 5px 12px; border: none; border-radius: 0; background: none; color: var(--text); text-align: left; }
 .time { color: var(--muted); white-space: nowrap; }
 .status { font-weight: 700; color: var(--ok); white-space: nowrap; }
