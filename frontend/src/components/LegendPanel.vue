@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
 import { edgeStyle, kindStyle } from '../lib/kinds'
+import { t } from '../lib/i18n'
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -13,48 +14,48 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 <template>
   <div class="legend-backdrop" @click.self="emit('close')">
-    <section class="legend" role="dialog" aria-label="Legend">
+    <section class="legend" role="dialog" :aria-label="t('Legend')">
       <header>
-        <strong>Legend</strong>
-        <button class="close" title="Close (Esc)" @click="emit('close')">×</button>
+        <strong>{{ t('Legend') }}</strong>
+        <button class="close" :title="t('Close (Esc)')" @click="emit('close')">×</button>
       </header>
 
-      <h3>Objects</h3>
-      <p class="hint">Click a badge in the toolbar to hide that kind of object. Hidden kinds are dimmed; click again to show them. This only changes the view, nothing changes in the cluster.</p>
+      <h3>{{ t('Objects') }}</h3>
+      <p class="hint">{{ t('Click a badge in the toolbar to hide that kind of object. Hidden kinds are dimmed; click again to show them. This only changes the view, nothing changes in the cluster.') }}</p>
       <ul class="rows">
         <li v-for="(s, kind) in kindStyle" :key="kind">
           <span class="badge" :style="{ '--c': s.color }">{{ s.short }}</span>
           <div>
             <strong>{{ kind }}</strong>
-            <span class="desc">{{ s.description }}</span>
+            <span class="desc">{{ t(s.description) }}</span>
           </div>
         </li>
       </ul>
 
-      <h3>Highlight</h3>
+      <h3>{{ t('Highlight') }}</h3>
       <ul class="rows">
         <li>
-          <span class="badge plain">Whole chain</span>
-          <div><span class="desc">Everything the selected object is part of, from Ingress down to ConfigMap and Secret. Relationships are followed in their direction.</span></div>
+          <span class="badge plain">{{ t('Whole chain') }}</span>
+          <div><span class="desc">{{ t('Everything the selected object is part of, from Ingress down to ConfigMap and Secret. Relationships are followed in their direction.') }}</span></div>
         </li>
         <li>
-          <span class="badge plain">Direct</span>
-          <div><span class="desc">Only the objects one step away from the selected object.</span></div>
+          <span class="badge plain">{{ t('Direct') }}</span>
+          <div><span class="desc">{{ t('Only the objects one step away from the selected object.') }}</span></div>
         </li>
       </ul>
-      <p class="hint">The counter "problems" in the header always counts all objects, also the hidden ones.</p>
+      <p class="hint">{{ t('The counter "problems" in the header always counts all objects, also the hidden ones.') }}</p>
 
-      <h3>Lines</h3>
+      <h3>{{ t('Lines') }}</h3>
       <ul class="rows">
         <li v-for="(e, type) in edgeStyle" :key="type">
           <span class="line" :class="{ dashed: e.dashed }" :style="{ '--c': e.color }" />
           <div>
-            <strong>{{ e.label }}</strong>
-            <span class="desc">{{ e.description }}</span>
+            <strong>{{ t(e.label) }}</strong>
+            <span class="desc">{{ t(e.description) }}</span>
           </div>
         </li>
       </ul>
-      <p class="hint">Click a line to see why two objects are related.</p>
+      <p class="hint">{{ t('Click a line to see why two objects are related.') }}</p>
     </section>
   </div>
 </template>

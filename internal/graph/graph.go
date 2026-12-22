@@ -15,6 +15,8 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+
+	"kubescope/internal/i18n"
 )
 
 // EdgeType classifies how two objects are related.
@@ -125,7 +127,7 @@ func (b *builder) ref(kind, name string) *Node {
 		ID: id, Kind: kind, Name: name, Namespace: b.ns, Missing: true,
 		Warnings: []Warning{{
 			Severity: SeverityError,
-			Message:  fmt.Sprintf("%s %q is referenced but does not exist", kind, name),
+			Message:  i18n.T("%s %q is referenced but does not exist", kind, name),
 			Hint:     fmt.Sprintf("kubectl get %s %s -n %s", strings.ToLower(kind), name, b.ns),
 		}},
 	}
@@ -159,13 +161,13 @@ func Build(in Input) Graph {
 		if rs.Spec.Replicas != nil && *rs.Spec.Replicas == 0 && rs.Status.Replicas == 0 {
 			continue
 		}
-		b.add("ReplicaSet", rs, fmt.Sprintf("%d/%d ready", rs.Status.ReadyReplicas, replicas(rs.Spec.Replicas)))
+		b.add("ReplicaSet", rs, i18n.T("%d/%d ready", rs.Status.ReadyReplicas, replicas(rs.Spec.Replicas)))
 	}
 	for _, s := range in.StatefulSets {
-		b.add("StatefulSet", s, fmt.Sprintf("%d/%d ready", s.Status.ReadyReplicas, replicas(s.Spec.Replicas)))
+		b.add("StatefulSet", s, i18n.T("%d/%d ready", s.Status.ReadyReplicas, replicas(s.Spec.Replicas)))
 	}
 	for _, d := range in.DaemonSets {
-		b.add("DaemonSet", d, fmt.Sprintf("%d/%d ready", d.Status.NumberReady, d.Status.DesiredNumberScheduled))
+		b.add("DaemonSet", d, i18n.T("%d/%d ready", d.Status.NumberReady, d.Status.DesiredNumberScheduled))
 	}
 	for _, p := range in.Pods {
 		n := b.add("Pod", p, podStatus(p))
@@ -182,7 +184,7 @@ func Build(in Input) Graph {
 		if c.Name == "kube-root-ca.crt" {
 			continue
 		}
-		b.add("ConfigMap", c, fmt.Sprintf("%d keys", len(c.Data)+len(c.BinaryData)))
+		b.add("ConfigMap", c, i18n.T("%d keys", len(c.Data)+len(c.BinaryData)))
 	}
 	for _, s := range in.Secrets {
 		b.add("Secret", s, "")
@@ -230,7 +232,7 @@ func (b *builder) ownerEdges(in Input) {
 			}
 			reason := fmt.Sprintf("metadata.ownerReferences: %s %q", ref.Kind, ref.Name)
 			if ref.Controller != nil && *ref.Controller {
-				reason += " (controller: it creates, replaces and deletes this object)"
+				reason += i18n.T(" (controller: it creates, replaces and deletes this object)")
 			}
 			b.edge(EdgeOwns, parent, child, reason)
 		}
@@ -247,7 +249,7 @@ func (b *builder) serviceEdges(in Input) {
 			if svc.Spec.Type != corev1.ServiceTypeExternalName && !apiServer {
 				b.nodes[id].Warnings = append(b.nodes[id].Warnings, Warning{
 					Severity: SeverityWarning,
-					Message:  "Service has no selector: endpoints must be managed by hand",
+					Message:  i18n.T("Service has no selector: endpoints must be managed by hand"),
 					Hint:     fmt.Sprintf("kubectl get endpointslices -n %s -l kubernetes.io/service-name=%s", svc.Namespace, svc.Name),
 				})
 			}
@@ -259,13 +261,13 @@ func (b *builder) serviceEdges(in Input) {
 			if sel.Matches(labels.Set(p.Labels)) {
 				matched++
 				b.edge(EdgeSelects, id, NodeID("Pod", p.Namespace, p.Name),
-					fmt.Sprintf("spec.selector %s matches the pod's labels", sel.String()))
+					i18n.T("spec.selector %s matches the pod's labels", sel.String()))
 			}
 		}
 		if matched == 0 {
 			w := Warning{
 				Severity: SeverityError,
-				Message:  fmt.Sprintf("selector %s matches no pods: traffic to this Service goes nowhere", sel.String()),
+				Message:  i18n.T("selector %s matches no pods: traffic to this Service goes nowhere", sel.String()),
 				Hint:     fmt.Sprintf("kubectl get pods -n %s -l %s", svc.Namespace, sel.String()),
 			}
 			if near := nearMiss(svc.Spec.Selector, in.Pods); near != "" {
@@ -294,16 +296,16 @@ func nearMiss(selector map[string]string, pods []*corev1.Pod) string {
 			got, ok := p.Labels[k]
 			switch {
 			case !ok:
-				miss = append(miss, fmt.Sprintf("pod %q has no label %q", p.Name, k))
+				miss = append(miss, i18n.T("pod %q has no label %q", p.Name, k))
 			case got != selector[k]:
 				sameKeyOtherValue = true
-				miss = append(miss, fmt.Sprintf("pod %q has %s=%s, selector wants %s=%s", p.Name, k, got, k, selector[k]))
+				miss = append(miss, i18n.T("pod %q has %s=%s, selector wants %s=%s", p.Name, k, got, k, selector[k]))
 			}
 		}
 		// One mismatch is a near miss, unless the selector has a single
 		// key the pod does not carry at all (then it is just unrelated).
 		if len(miss) == 1 && (len(keys) > 1 || sameKeyOtherValue) {
-			return "Almost: " + miss[0]
+			return i18n.T("Almost: %s", miss[0])
 		}
 	}
 	return ""
@@ -321,9 +323,9 @@ func (b *builder) ingressEdges(in Input) {
 				port = fmt.Sprint(be.Service.Port.Number)
 			}
 			target := b.ref("Service", be.Service.Name)
-			b.edge(EdgeRoutes, id, target.ID, fmt.Sprintf("%s -> service %s port %s", where, be.Service.Name, port))
+			b.edge(EdgeRoutes, id, target.ID, i18n.T("%s -> service %s port %s", where, be.Service.Name, port))
 		}
-		link(ing.Spec.DefaultBackend, "default backend")
+		link(ing.Spec.DefaultBackend, i18n.T("default backend"))
 		for _, r := range ing.Spec.Rules {
 			if r.HTTP == nil {
 				continue
@@ -333,7 +335,7 @@ func (b *builder) ingressEdges(in Input) {
 				host = "*"
 			}
 			for _, p := range r.HTTP.Paths {
-				link(&p.Backend, fmt.Sprintf("rule %s%s", host, p.Path))
+				link(&p.Backend, i18n.T("rule %s%s", host, p.Path))
 			}
 		}
 	}
@@ -346,21 +348,21 @@ func (b *builder) podReferenceEdges(in Input, saExists map[string]bool) {
 		for _, v := range p.Spec.Volumes {
 			switch {
 			case v.ConfigMap != nil:
-				b.optionalRef(id, "ConfigMap", v.ConfigMap.Name, v.ConfigMap.Optional, EdgeMounts, fmt.Sprintf("volume %q", v.Name))
+				b.optionalRef(id, "ConfigMap", v.ConfigMap.Name, v.ConfigMap.Optional, EdgeMounts, i18n.T("volume %q", v.Name))
 			case v.Secret != nil:
-				b.optionalRef(id, "Secret", v.Secret.SecretName, v.Secret.Optional, EdgeMounts, fmt.Sprintf("volume %q", v.Name))
+				b.optionalRef(id, "Secret", v.Secret.SecretName, v.Secret.Optional, EdgeMounts, i18n.T("volume %q", v.Name))
 			case v.PersistentVolumeClaim != nil:
 				t := b.ref("PersistentVolumeClaim", v.PersistentVolumeClaim.ClaimName)
-				b.edge(EdgeMounts, id, t.ID, fmt.Sprintf("volume %q", v.Name))
+				b.edge(EdgeMounts, id, t.ID, i18n.T("volume %q", v.Name))
 			case v.Projected != nil:
 				for _, s := range v.Projected.Sources {
 					// Every pod gets kube-root-ca.crt via its service account token
 					// volume; linking it only adds noise.
 					if s.ConfigMap != nil && s.ConfigMap.Name != "kube-root-ca.crt" {
-						b.optionalRef(id, "ConfigMap", s.ConfigMap.Name, s.ConfigMap.Optional, EdgeMounts, fmt.Sprintf("projected volume %q", v.Name))
+						b.optionalRef(id, "ConfigMap", s.ConfigMap.Name, s.ConfigMap.Optional, EdgeMounts, i18n.T("projected volume %q", v.Name))
 					}
 					if s.Secret != nil {
-						b.optionalRef(id, "Secret", s.Secret.Name, s.Secret.Optional, EdgeMounts, fmt.Sprintf("projected volume %q", v.Name))
+						b.optionalRef(id, "Secret", s.Secret.Name, s.Secret.Optional, EdgeMounts, i18n.T("projected volume %q", v.Name))
 					}
 				}
 			}
@@ -370,10 +372,10 @@ func (b *builder) podReferenceEdges(in Input, saExists map[string]bool) {
 		for _, c := range containers {
 			for _, ef := range c.EnvFrom {
 				if ef.ConfigMapRef != nil {
-					b.optionalRef(id, "ConfigMap", ef.ConfigMapRef.Name, ef.ConfigMapRef.Optional, EdgeEnv, fmt.Sprintf("container %q envFrom", c.Name))
+					b.optionalRef(id, "ConfigMap", ef.ConfigMapRef.Name, ef.ConfigMapRef.Optional, EdgeEnv, i18n.T("container %q envFrom", c.Name))
 				}
 				if ef.SecretRef != nil {
-					b.optionalRef(id, "Secret", ef.SecretRef.Name, ef.SecretRef.Optional, EdgeEnv, fmt.Sprintf("container %q envFrom", c.Name))
+					b.optionalRef(id, "Secret", ef.SecretRef.Name, ef.SecretRef.Optional, EdgeEnv, i18n.T("container %q envFrom", c.Name))
 				}
 			}
 			for _, e := range c.Env {
@@ -381,10 +383,10 @@ func (b *builder) podReferenceEdges(in Input, saExists map[string]bool) {
 					continue
 				}
 				if r := e.ValueFrom.ConfigMapKeyRef; r != nil {
-					b.optionalRef(id, "ConfigMap", r.Name, r.Optional, EdgeEnv, fmt.Sprintf("container %q env %s (key %s)", c.Name, e.Name, r.Key))
+					b.optionalRef(id, "ConfigMap", r.Name, r.Optional, EdgeEnv, i18n.T("container %q env %s (key %s)", c.Name, e.Name, r.Key))
 				}
 				if r := e.ValueFrom.SecretKeyRef; r != nil {
-					b.optionalRef(id, "Secret", r.Name, r.Optional, EdgeEnv, fmt.Sprintf("container %q env %s (key %s)", c.Name, e.Name, r.Key))
+					b.optionalRef(id, "Secret", r.Name, r.Optional, EdgeEnv, i18n.T("container %q env %s (key %s)", c.Name, e.Name, r.Key))
 				}
 			}
 		}
@@ -398,7 +400,7 @@ func (b *builder) podReferenceEdges(in Input, saExists map[string]bool) {
 			b.nodes[saID] = &Node{ID: saID, Kind: "ServiceAccount", Name: sa, Namespace: p.Namespace}
 		}
 		t := b.ref("ServiceAccount", sa)
-		b.edge(EdgeIdentity, id, t.ID, "spec.serviceAccountName: the pod talks to the API server as this identity")
+		b.edge(EdgeIdentity, id, t.ID, i18n.T("spec.serviceAccountName: the pod talks to the API server as this identity"))
 	}
 }
 
@@ -435,7 +437,7 @@ func replicas(r *int32) int32 {
 }
 
 func deploymentStatus(d *appsv1.Deployment) string {
-	return fmt.Sprintf("%d/%d ready", d.Status.ReadyReplicas, replicas(d.Spec.Replicas))
+	return i18n.T("%d/%d ready", d.Status.ReadyReplicas, replicas(d.Spec.Replicas))
 }
 
 func podStatus(p *corev1.Pod) string {
@@ -471,21 +473,21 @@ func podWarnings(p *corev1.Pod) []Warning {
 				if w.Message != "" {
 					msg += ": " + w.Message
 				}
-				ws = append(ws, Warning{Severity: SeverityError, Message: msg, Hint: hint})
+				ws = append(ws, Warning{Severity: SeverityError, Message: msg, Hint: i18n.Text(hint)})
 			}
 		}
 		if t := cs.LastTerminationState.Terminated; t != nil && t.Reason == "OOMKilled" {
 			ws = append(ws, Warning{
 				Severity: SeverityWarning,
-				Message:  fmt.Sprintf("container %q was OOMKilled earlier", cs.Name),
-				Hint:     "It used more memory than resources.limits.memory allows.",
+				Message:  i18n.T("container %q was OOMKilled earlier", cs.Name),
+				Hint:     i18n.T("It used more memory than resources.limits.memory allows."),
 			})
 		}
 	}
 	for _, c := range p.Status.Conditions {
 		if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse {
-			ws = append(ws, Warning{Severity: SeverityError, Message: "Not scheduled: " + c.Message,
-				Hint: "No node satisfies the pod's requests, nodeSelector, affinity or tolerations."})
+			ws = append(ws, Warning{Severity: SeverityError, Message: i18n.T("Not scheduled: %s", c.Message),
+				Hint: i18n.T("No node satisfies the pod's requests, nodeSelector, affinity or tolerations.")})
 		}
 	}
 	return ws

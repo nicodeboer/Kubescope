@@ -3,6 +3,9 @@ import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Activity, ClearActivity } from '../../wailsjs/go/main/App'
 import { EventsOff, EventsOn } from '../../wailsjs/runtime/runtime'
 import type { kube } from '../../wailsjs/go/models'
+import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
+import { t } from '../lib/i18n'
+import { activityLine } from '../lib/activity'
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -37,6 +40,13 @@ function time(t: string) {
   return new Date(t).toLocaleTimeString()
 }
 
+const copiedId = ref(0)
+async function copy(e: kube.ActivityEntry) {
+  await ClipboardSetText(activityLine(e, time(e.time)))
+  copiedId.value = e.id
+  setTimeout(() => (copiedId.value = 0), 1200)
+}
+
 async function clear() {
   await ClearActivity()
   entries.value = []
@@ -55,22 +65,27 @@ onUnmounted(() => EventsOff('activity'))
 <template>
   <section class="cmdlog">
     <div class="bar">
-      <strong>kubectl activity</strong>
-      <span class="muted">Every action Kubescope takes, with the kubectl command that does the same</span>
-      <button class="small" :disabled="!entries.length" @click="clear">Clear</button>
-      <button class="small" title="Close" @click="emit('close')">×</button>
+      <strong>{{ t('kubectl activity') }}</strong>
+      <span class="muted">{{ t('Every action Kubescope takes, with the kubectl command that does the same') }}</span>
+      <button class="small" :disabled="!entries.length" @click="clear">{{ t('Clear') }}</button>
+      <button class="small" :title="t('Close')" @click="emit('close')">×</button>
     </div>
     <div ref="list" class="list">
-      <p v-if="!entries.length" class="muted empty">Nothing yet. Connect to a cluster or open an object to see the commands here.</p>
+      <p v-if="!entries.length" class="muted empty">{{ t('Nothing yet. Connect to a cluster or open an object to see the commands here.') }}</p>
       <div v-for="e in entries" :key="e.id" class="row" :class="{ fail: !e.ok }">
-        <button class="head" :title="e.output ? 'Show or hide the output' : ''" @click="e.output && toggle(e.id)">
+        <div class="line">
+        <button class="head" :title="e.output ? t('Show or hide the output') : ''" @click="e.output && toggle(e.id)">
           <span class="time">{{ time(e.time) }}</span>
-          <span class="status">{{ e.ok ? 'ok' : 'error' }}</span>
+          <span class="status">{{ e.ok ? 'ok' : t('error') }}</span>
           <code class="cmd">{{ e.command }}</code>
           <span class="summary">{{ e.summary }}</span>
           <span v-if="e.count > 1" class="count">×{{ e.count }}</span>
           <span class="dur">{{ e.durationMs }} ms</span>
         </button>
+        <button class="copy" :title="t('Copy this line')" :aria-label="t('Copy this line')" @click="copy(e)">
+          {{ copiedId === e.id ? t('Copied ✓') : t('Copy') }}
+        </button>
+        </div>
         <pre v-if="openIds.includes(e.id) && e.output" class="output">{{ e.output }}</pre>
       </div>
     </div>
@@ -85,8 +100,11 @@ onUnmounted(() => EventsOff('activity'))
 .list { flex: 1; overflow-y: auto; min-height: 0; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 .empty { padding: 12px; font-family: inherit; }
 .row { border-bottom: 1px solid var(--border); }
-.head { width: 100%; display: flex; align-items: center; gap: 10px; padding: 5px 12px; border: none; border-radius: 0; background: none; color: var(--text); text-align: left; }
-.head:hover { background: var(--panel-2); }
+.line { display: flex; align-items: center; }
+.line:hover { background: var(--panel-2); }
+.copy { flex: none; margin-right: 8px; font-family: inherit; font-size: 11px; padding: 1px 8px; color: var(--muted); }
+.copy:hover { color: var(--text); }
+.head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 5px 12px; border: none; border-radius: 0; background: none; color: var(--text); text-align: left; }
 .time { color: var(--muted); white-space: nowrap; }
 .status { font-weight: 700; color: var(--ok); white-space: nowrap; }
 .row.fail .status { color: var(--error); }

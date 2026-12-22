@@ -38,6 +38,10 @@ export function PlanAction(arg1) {
   return window['go']['main']['App']['PlanAction'](arg1);
 }
 
+export function SetLanguage(arg1) {
+  return window['go']['main']['App']['SetLanguage'](arg1);
+}
+
 export function SetWritesEnabled(arg1) {
   return window['go']['main']['App']['SetWritesEnabled'](arg1);
 }

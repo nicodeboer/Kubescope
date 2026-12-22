@@ -25,6 +25,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"kubescope/internal/graph"
+	"kubescope/internal/i18n"
 )
 
 // ContextInfo describes one kubeconfig context.
@@ -101,7 +102,7 @@ func Connect(ctx context.Context, contextName string, onChange func()) (*Cluster
 	}
 	// Fail fast with a clear message instead of waiting on informers.
 	if _, err := client.Discovery().ServerVersion(); err != nil {
-		return nil, fmt.Errorf("cannot reach cluster of context %q: %w", contextName, err)
+		return nil, i18n.Errorf("cannot reach cluster of context %q: %w", contextName, err)
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -170,7 +171,7 @@ func Connect(ctx context.Context, contextName string, onChange func()) (*Cluster
 			if i.informer.HasSynced() {
 				continue
 			}
-			reason := "still loading (slow connection or very large cluster?)"
+			reason := i18n.T("still loading (slow connection or very large cluster?)")
 			if e := lastErr[i.resource]; e != nil {
 				reason = e.Error()
 			}
@@ -178,7 +179,7 @@ func Connect(ctx context.Context, contextName string, onChange func()) (*Cluster
 		}
 		errMu.Unlock()
 		cancel()
-		return nil, fmt.Errorf("timed out after %s loading resources from %q:\n%s",
+		return nil, i18n.Errorf("timed out after %s loading resources from %q:\n%s",
 			syncTimeout, contextName, strings.Join(failed, "\n"))
 	}
 	return c, nil

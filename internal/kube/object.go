@@ -1,12 +1,12 @@
 package kube
 
 import (
-	"fmt"
-
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/yaml"
+
+	"kubescope/internal/i18n"
 )
 
 // apiVersions fills in TypeMeta, which objects from an informer cache lack.
@@ -33,7 +33,7 @@ func (c *Cluster) YAML(kind, namespace, name string) (string, error) {
 		return "", err
 	}
 	if kind == "Secret" {
-		return "# Only metadata: Kubescope never loads secret values.\n" + string(out), nil
+		return i18n.T("# Only metadata: Kubescope never loads secret values.\n") + string(out), nil
 	}
 	return string(out), nil
 }
@@ -64,5 +64,5 @@ func (c *Cluster) object(kind, ns, name string) (runtime.Object, error) {
 	case "Secret":
 		return c.meta.ForResource(secretsGVR).Lister().ByNamespace(ns).Get(name)
 	}
-	return nil, fmt.Errorf("unsupported kind %q", kind)
+	return nil, i18n.Errorf("unsupported kind %q", kind)
 }

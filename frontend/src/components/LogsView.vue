@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { StartLogs, StopLogs } from '../../wailsjs/go/main/App'
 import { ClipboardSetText, EventsOff, EventsOn } from '../../wailsjs/runtime/runtime'
 import { kube } from '../../wailsjs/go/models'
+import { t } from '../lib/i18n'
 
 // Payloads of the logs:lines / logs:end events (see app.go).
 interface LogLines { stream: number; lines: string[] }
@@ -101,29 +102,29 @@ onUnmounted(() => {
 <template>
   <div class="logs">
     <div class="bar">
-      <select v-if="containers.length > 1" v-model="container" title="Container">
+      <select v-if="containers.length > 1" v-model="container" :title="t('Container')">
         <option v-for="c in containers" :key="c" :value="c">{{ c }}</option>
       </select>
-      <label title="Logs of the run before the last restart (kubectl logs --previous)">
-        <input v-model="previous" type="checkbox" /> previous run
+      <label :title="t('Logs of the run before the last restart (kubectl logs --previous)')">
+        <input v-model="previous" type="checkbox" /> {{ t('previous run') }}
       </label>
-      <input v-model="filter" class="filter" placeholder="filter…" />
+      <input v-model="filter" class="filter" :placeholder="t('filter…')" />
     </div>
-    <button class="cmd mono" title="Copy" @click="copyCmd">{{ copied ? 'Copied ✓' : kubectl }}</button>
+    <button class="cmd mono" :title="t('Copy')" @click="copyCmd">{{ copied ? t('Copied ✓') : kubectl }}</button>
 
     <div ref="box" class="out mono" @scroll="onScroll">
       <div v-for="(l, i) in shown" :key="i" :class="level(l)">{{ l || ' ' }}</div>
-      <div v-if="!lines.length && status === 'streaming'" class="muted">Waiting for log lines…</div>
-      <div v-if="!lines.length && status === 'ended'" class="muted">No log lines.</div>
+      <div v-if="!lines.length && status === 'streaming'" class="muted">{{ t('Waiting for log lines…') }}</div>
+      <div v-if="!lines.length && status === 'ended'" class="muted">{{ t('No log lines.') }}</div>
     </div>
 
     <div class="foot">
-      <span v-if="status === 'streaming' && !previous" class="live">● live</span>
-      <span v-else-if="status === 'ended'" class="muted">stream ended</span>
+      <span v-if="status === 'streaming' && !previous" class="live">{{ t('● live') }}</span>
+      <span v-else-if="status === 'ended'" class="muted">{{ t('stream ended') }}</span>
       <span v-if="error" class="error-text" :title="error">{{ error }}</span>
-      <span class="muted right">{{ shown.length }}{{ filter ? ` / ${lines.length}` : '' }} lines</span>
-      <button v-if="!follow" @click="follow = true; box?.scrollTo({ top: box.scrollHeight })">↓ follow</button>
-      <button v-if="status !== 'streaming'" @click="start">reload</button>
+      <span class="muted right">{{ t('{n} lines', { n: filter ? `${shown.length} / ${lines.length}` : shown.length }) }}</span>
+      <button v-if="!follow" @click="follow = true; box?.scrollTo({ top: box.scrollHeight })">{{ t('↓ follow') }}</button>
+      <button v-if="status !== 'streaming'" @click="start">{{ t('reload') }}</button>
     </div>
   </div>
 </template>

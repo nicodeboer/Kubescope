@@ -28,12 +28,13 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 - **Details panel**: a plain-language explanation per kind (what it is, which fields matter, common pitfalls), labels, the matching `kubectl` commands (click to copy), events and YAML.
 - **Highlight the whole chain**: select an object and everything it is part of lights up, from Ingress to ConfigMap. The arrows are followed in their direction (with Pods as the pivot), so a shared Secret or ServiceAccount does not light up the entire namespace. **Direct** shows only the immediate neighbours.
 - **Live logs** for pods (Logs tab): follows the stream, container picker, `--previous` for the run before a crash, filter, error/warning colouring, autoscroll that pauses when you scroll up, and the matching `kubectl logs` command. Drag the panel edge to make it wider.
-- **kubectl activity**: the button in the header opens a scrollable panel at the bottom that lists every call Kubescope makes as the equivalent `kubectl` command, with the result (ok or error), the duration and the output (click an entry to expand it). Identical consecutive calls are merged into one entry with a counter; *Clear* empties the list. Drag the separator above the panel to make it taller or shorter; the height is remembered.
+- **kubectl activity**: the button in the header opens a scrollable panel at the bottom that lists every call Kubescope makes as the equivalent `kubectl` command, with the result (ok or error), the duration and the output (click an entry to expand it). Identical consecutive calls are merged into one entry with a counter; *Copy* puts one line on the clipboard, *Clear* empties the list. Drag the separator above the panel to make it taller or shorter; the height is remembered.
 - Click a **line** to see why two objects are related (e.g. `spec.selector app=web matches the pod's labels`).
 - **Read-only by default.** Click `read-only` in the header to enable writes for the current connection; every new connection starts read-only again, and the Go backend enforces this too.
 - **Write actions with a dry-run first**: *scale* (Deployment, StatefulSet) and *rollout restart* (also DaemonSet). Kubescope sends the change as a server-side dry-run and shows the diff, the patch and the equivalent `kubectl` command. Apply sends exactly that patch, pinned to the reviewed `resourceVersion`: if the object changed in the meantime, the API server rejects it and you review again. Warnings for scaling to 0 and for HorizontalPodAutoscalers that would override your replica count.
 - **Production guard**: contexts whose name looks like production (`prod`, `production`, `prd`, `live`) get a red marker, and every change requires typing the object name.
 - Secrets are loaded as metadata only (metadata informer), never with their values.
+- **English and Dutch**: pick the language in the header, left of the theme buttons; the choice is remembered. English is the base language. Kubernetes terms and messages from the cluster stay as they are.
 - **Light, dark and system theme**: the three buttons at the right of the header. *System* follows your OS setting live; the choice is remembered.
 
 ## Icon
@@ -51,13 +52,15 @@ magick build/appicon.png -define icon:auto-resize=256,128,64,48,32,16 build/wind
 
 ```
 main.go, app.go           Wails app and bound methods (Contexts, Connect, Namespaces, Graph, Details,
-                          StartLogs/StopLogs, SetWritesEnabled, PlanAction/ApplyPlan, Activity/ClearActivity)
+                          StartLogs/StopLogs, SetWritesEnabled, SetLanguage, PlanAction/ApplyPlan, Activity/ClearActivity)
 internal/graph            Relationship engine: pure function, objects in → nodes/edges + warnings out
 internal/kube             kubeconfig, informers, events, YAML from the cache, write actions (dry-run/apply),
                           log streams, activity log
 internal/explain          Explanations per kind and kubectl equivalents
+internal/i18n             Translations of the backend texts (nl.go)
 frontend/src              Vue 3 + Vue Flow (graph) + dagre (layout); lib/chain.ts = chain logic,
-                          lib/kinds.ts = kind colours and descriptions, lib/theme.ts = theme
+                          lib/kinds.ts = kind colours and descriptions, lib/theme.ts = theme,
+                          lib/i18n.ts + nl.ts = translations
 build/                    App icon (appicon.svg/png, windows/icon.ico) and platform build files
 docs/                     README screenshots (light and dark)
 demo/broken-shop.yaml     Practice scenario with deliberate mistakes

@@ -4,6 +4,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"kubescope/internal/i18n"
 )
 
 // activityMax is how many entries the activity log keeps; the oldest go first.
@@ -101,5 +103,5 @@ func truncateOutput(s string) string {
 	for !utf8.RuneStart(s[cut]) {
 		cut--
 	}
-	return s[:cut] + "\n… (output truncated)"
+	return s[:cut] + i18n.T("\n… (output truncated)")
 }

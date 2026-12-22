@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -13,6 +12,7 @@ import (
 
 	"kubescope/internal/explain"
 	"kubescope/internal/graph"
+	"kubescope/internal/i18n"
 	"kubescope/internal/kube"
 )
 
@@ -86,7 +86,15 @@ func (a *App) shutdown(context.Context) {
 	}
 }
 
-var errNotConnected = errors.New("not connected to a cluster")
+// SetLanguage selects the language of the texts the backend produces.
+func (a *App) SetLanguage(lang string) { i18n.SetLanguage(lang) }
+
+// translatedError is a sentinel error whose message follows the language.
+type translatedError string
+
+func (e translatedError) Error() string { return i18n.Text(string(e)) }
+
+const errNotConnected = translatedError("not connected to a cluster")
 
 func (a *App) current() (*kube.Cluster, error) {
 	a.mu.Lock()
@@ -119,7 +127,7 @@ func (a *App) Connect(contextName string) (ConnectResult, error) {
 		a.record(start, command, false, err.Error(), "")
 		return ConnectResult{}, err
 	}
-	a.record(start, command, true, "Connected to context "+contextName, "")
+	a.record(start, command, true, i18n.T("Connected to context %s", contextName), "")
 	a.StopLogs()
 	a.mu.Lock()
 	if a.cluster != nil {
@@ -149,7 +157,7 @@ func (a *App) Namespaces() ([]string, error) {
 		a.record(start, command, false, err.Error(), "")
 		return ns, err
 	}
-	a.record(start, command, true, fmt.Sprintf("%d namespaces", len(ns)), strings.Join(ns, "\n"))
+	a.record(start, command, true, i18n.T("%d namespaces", len(ns)), strings.Join(ns, "\n"))
 	return ns, nil
 }
 
@@ -166,7 +174,7 @@ func (a *App) Graph(namespace string) (graph.Graph, error) {
 		a.record(start, command, false, err.Error(), "")
 		return g, err
 	}
-	a.record(start, command, true, fmt.Sprintf("%d objects, %d with problems", len(g.Nodes), problemNodes(g)), "")
+	a.record(start, command, true, i18n.T("%d objects, %d with problems", len(g.Nodes), problemNodes(g)), "")
 	return g, nil
 }
 
@@ -210,7 +218,7 @@ func (a *App) Details(kind, namespace, name string) (Details, error) {
 	start := time.Now()
 	if y, err := c.YAML(kind, namespace, name); err == nil {
 		d.YAML = y
-		a.record(start, yamlCommand, true, "YAML of "+kind+" "+name, y)
+		a.record(start, yamlCommand, true, i18n.T("YAML of %s %s", kind, name), y)
 	} else {
 		a.record(start, yamlCommand, false, err.Error(), "")
 	}
@@ -219,7 +227,7 @@ func (a *App) Details(kind, namespace, name string) (Details, error) {
 	if ev, err := c.Events(a.ctx, namespace, kind, name); err == nil {
 		d.Events = ev
 		out, _ := json.MarshalIndent(ev, "", "  ")
-		a.record(start, eventsCommand, true, fmt.Sprintf("%d events", len(ev)), string(out))
+		a.record(start, eventsCommand, true, i18n.T("%d events", len(ev)), string(out))
 	} else {
 		a.record(start, eventsCommand, false, err.Error(), "")
 	}
@@ -270,7 +278,7 @@ func (a *App) StartLogs(o kube.LogOptions) (int, error) {
 		o.TailLines = 500
 	}
 	command := logsCommand(o)
-	a.record(time.Now(), command, true, "Log stream started", "")
+	a.record(time.Now(), command, true, i18n.T("Log stream started"), "")
 	go func() {
 		streamStart := time.Now()
 		err := c.StreamLogs(ctx, o, func(lines []string) {
@@ -285,9 +293,9 @@ func (a *App) StartLogs(o kube.LogOptions) (int, error) {
 		case end.Error != "":
 			a.record(streamStart, command, false, end.Error, "")
 		case ctx.Err() != nil:
-			a.record(streamStart, command, true, "Log stream stopped", "")
+			a.record(streamStart, command, true, i18n.T("Log stream stopped"), "")
 		default:
-			a.record(streamStart, command, true, "Log stream ended", "")
+			a.record(streamStart, command, true, i18n.T("Log stream ended"), "")
 		}
 	}()
 	return id, nil
@@ -329,7 +337,7 @@ func (a *App) SetWritesEnabled(on bool) error {
 	return nil
 }
 
-var errReadOnly = errors.New("Kubescope is read-only: enable writes first")
+const errReadOnly = translatedError("Kubescope is read-only: enable writes first")
 
 func (a *App) writableCluster() (*kube.Cluster, error) {
 	a.mu.Lock()
@@ -381,6 +389,6 @@ func (a *App) ApplyPlan(planID string) error {
 		a.record(start, command, false, err.Error(), "")
 		return err
 	}
-	a.record(start, command, true, "Applied", "")
+	a.record(start, command, true, i18n.T("Applied"), "")
 	return nil
 }

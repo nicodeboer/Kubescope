@@ -10,6 +10,7 @@ import { layout } from '../lib/layout'
 import { edgeStyle, styleFor } from '../lib/kinds'
 import { chainOf, type Highlight } from '../lib/chain'
 import { resolvedTheme } from '../lib/theme'
+import { t } from '../lib/i18n'
 
 const props = defineProps<{
   graph: graph.Graph | null
@@ -64,7 +65,7 @@ const flowEdges = computed<Edge[]>(() =>
     const focus = lit && !!related.value
     return {
       id: e.id, source: e.source, target: e.target, data: e,
-      label: st.label, labelBgStyle: { fill: 'var(--bg)' }, labelStyle: { fill: st.color, fontSize: '11px' },
+      label: t(st.label), labelBgStyle: { fill: 'var(--bg)' }, labelStyle: { fill: st.color, fontSize: '11px' },
       style: { stroke: st.color, strokeWidth: focus ? 2.4 : 1.6, strokeDasharray: st.dashed ? '5 4' : undefined, opacity: lit ? 1 : 0.12 },
       zIndex: focus ? 1 : 0,
       markerEnd: { type: MarkerType.ArrowClosed, color: st.color },

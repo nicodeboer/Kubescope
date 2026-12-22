@@ -22,6 +22,8 @@ export function Namespaces():Promise<Array<string>>;
 
 export function PlanAction(arg1:kube.Action):Promise<kube.Plan>;
 
+export function SetLanguage(arg1:string):Promise<void>;
+
 export function SetWritesEnabled(arg1:boolean):Promise<void>;
 
 export function StartLogs(arg1:kube.LogOptions):Promise<number>;

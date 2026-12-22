@@ -19,6 +19,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/yaml"
+
+	"kubescope/internal/i18n"
 )
 
 // Action is a change the user wants to make.
@@ -95,10 +97,10 @@ func buildPatch(a Action, rv string, now time.Time) ([]byte, string, error) {
 	switch a.Type {
 	case "scale":
 		if a.Kind == "DaemonSet" {
-			return nil, "", fmt.Errorf("a DaemonSet runs one pod per node and cannot be scaled")
+			return nil, "", i18n.Errorf("a DaemonSet runs one pod per node and cannot be scaled")
 		}
 		if a.Replicas < 0 {
-			return nil, "", fmt.Errorf("replicas cannot be negative")
+			return nil, "", i18n.Errorf("replicas cannot be negative")
 		}
 		spec = map[string]any{"replicas": a.Replicas}
 		kubectl = fmt.Sprintf("kubectl scale %s/%s -n %s --replicas=%d", res, a.Name, a.Namespace, a.Replicas)
@@ -110,10 +112,10 @@ func buildPatch(a Action, rv string, now time.Time) ([]byte, string, error) {
 		}}}}
 		kubectl = fmt.Sprintf("kubectl rollout restart %s/%s -n %s", res, a.Name, a.Namespace)
 	default:
-		return nil, "", fmt.Errorf("unknown action %q", a.Type)
+		return nil, "", i18n.Errorf("unknown action %q", a.Type)
 	}
 	if _, ok := workloadResources[a.Kind]; !ok {
-		return nil, "", fmt.Errorf("actions on %s are not supported", a.Kind)
+		return nil, "", i18n.Errorf("actions on %s are not supported", a.Kind)
 	}
 	patch, err := json.Marshal(map[string]any{
 		"metadata": map[string]any{"resourceVersion": rv},
@@ -126,7 +128,7 @@ func buildPatch(a Action, rv string, now time.Time) ([]byte, string, error) {
 func (c *Cluster) PlanAction(ctx context.Context, a Action) (Plan, error) {
 	gvr, ok := workloadResources[a.Kind]
 	if !ok {
-		return Plan{}, fmt.Errorf("actions on %s are not supported", a.Kind)
+		return Plan{}, i18n.Errorf("actions on %s are not supported", a.Kind)
 	}
 	ri := c.dynamic.Resource(gvr).Namespace(a.Namespace)
 
@@ -141,7 +143,7 @@ func (c *Cluster) PlanAction(ctx context.Context, a Action) (Plan, error) {
 	}
 	after, err := ri.Patch(ctx, a.Name, types.MergePatchType, patch, metav1.PatchOptions{DryRun: []string{metav1.DryRunAll}})
 	if err != nil {
-		return Plan{}, fmt.Errorf("dry-run rejected by the API server: %w", err)
+		return Plan{}, i18n.Errorf("dry-run rejected by the API server: %w", err)
 	}
 
 	diff, err := diffObjects(live.Object, after.Object)
@@ -162,18 +164,18 @@ func (c *Cluster) PlanAction(ctx context.Context, a Action) (Plan, error) {
 		if v, found, _ := unstructuredInt(live.Object, "spec", "replicas"); found {
 			current = v
 		}
-		p.Summary = fmt.Sprintf("Scale %s %s from %d to %d replicas", a.Kind, a.Name, current, a.Replicas)
-		p.Explanation = "Only spec.replicas changes. The controller then creates or removes pods until the actual number matches."
+		p.Summary = i18n.T("Scale %s %s from %d to %d replicas", a.Kind, a.Name, current, a.Replicas)
+		p.Explanation = i18n.T("Only spec.replicas changes. The controller then creates or removes pods until the actual number matches.")
 		if a.Replicas == 0 {
-			p.Warnings = append(p.Warnings, "Scaling to 0 stops every pod: the app is unavailable until you scale up again.")
+			p.Warnings = append(p.Warnings, i18n.T("Scaling to 0 stops every pod: the app is unavailable until you scale up again."))
 		}
 		if int64(a.Replicas) == current {
-			p.Warnings = append(p.Warnings, "This is already the current number of replicas: nothing will change.")
+			p.Warnings = append(p.Warnings, i18n.T("This is already the current number of replicas: nothing will change."))
 		}
 		p.Warnings = append(p.Warnings, c.hpaWarnings(ctx, a)...)
 	case "restart":
-		p.Summary = fmt.Sprintf("Restart all pods of %s %s", a.Kind, a.Name)
-		p.Explanation = "Kubernetes has no restart command. Changing an annotation on the pod template makes it a new version, so the controller replaces the pods one by one, following the rollout strategy."
+		p.Summary = i18n.T("Restart all pods of %s %s", a.Kind, a.Name)
+		p.Explanation = i18n.T("Kubernetes has no restart command. Changing an annotation on the pod template makes it a new version, so the controller replaces the pods one by one, following the rollout strategy.")
 	}
 
 	id := make([]byte, 8)
@@ -200,13 +202,13 @@ func (c *Cluster) ApplyPlan(ctx context.Context, planID string) error {
 	delete(c.plans.plans, planID) // a plan is used at most once
 	c.plans.mu.Unlock()
 	if !ok || time.Since(pp.created) > planTTL {
-		return fmt.Errorf("this plan expired; review the change again")
+		return i18n.Errorf("this plan expired; review the change again")
 	}
 	gvr := workloadResources[pp.action.Kind]
 	_, err := c.dynamic.Resource(gvr).Namespace(pp.action.Namespace).
 		Patch(ctx, pp.action.Name, types.MergePatchType, pp.patch, metav1.PatchOptions{})
 	if apierrors.IsConflict(err) {
-		return fmt.Errorf("%s %s changed after you reviewed the diff; nothing was applied. Review it again", pp.action.Kind, pp.action.Name)
+		return i18n.Errorf("%s %s changed after you reviewed the diff; nothing was applied. Review it again", pp.action.Kind, pp.action.Name)
 	}
 	return err
 }
@@ -227,7 +229,7 @@ func hpaWarnings(ctx context.Context, client kubernetes.Interface, a Action) []s
 			if h.Spec.MinReplicas != nil {
 				min = *h.Spec.MinReplicas
 			}
-			out = append(out, fmt.Sprintf("HorizontalPodAutoscaler %q manages this %s (min %d, max %d): it will soon override the replica count you set. Change the HPA instead.",
+			out = append(out, i18n.T("HorizontalPodAutoscaler %q manages this %s (min %d, max %d): it will soon override the replica count you set. Change the HPA instead.",
 				h.Name, a.Kind, min, h.Spec.MaxReplicas))
 		}
 	}

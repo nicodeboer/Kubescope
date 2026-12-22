@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ApplyPlan, PlanAction } from '../../wailsjs/go/main/App'
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import { kube } from '../../wailsjs/go/models'
+import { t } from '../lib/i18n'
 
 const props = defineProps<{ action: kube.Action; plan: kube.Plan }>()
 const emit = defineEmits<{ close: []; applied: [summary: string] }>()
@@ -67,7 +68,7 @@ async function copy() {
   <div class="overlay" @click.self="emit('close')">
     <div class="dialog" role="dialog" aria-modal="true">
       <header>
-        <span class="dry">dry-run · nothing changed yet</span>
+        <span class="dry">{{ t('dry-run · nothing changed yet') }}</span>
         <h2>{{ plan.summary }}</h2>
       </header>
 
@@ -75,28 +76,28 @@ async function copy() {
 
       <div v-for="w in plan.warnings" :key="w" class="warn">{{ w }}</div>
 
-      <h3>Same change with kubectl</h3>
-      <button class="cmd mono" title="Copy" @click="copy">{{ copied ? 'Copied ✓' : plan.kubectl }}</button>
+      <h3>{{ t('Same change with kubectl') }}</h3>
+      <button class="cmd mono" :title="t('Copy')" @click="copy">{{ copied ? t('Copied ✓') : plan.kubectl }}</button>
 
-      <h3>What changes (server-side dry-run)</h3>
+      <h3>{{ t('What changes (server-side dry-run)') }}</h3>
       <pre class="diff mono"><div v-for="(l, i) in diffLines" :key="i" :class="l.cls">{{ l.text || ' ' }}</div></pre>
       <details>
-        <summary>Patch that will be sent</summary>
+        <summary>{{ t('Patch that will be sent') }}</summary>
         <pre class="mono">{{ plan.patch }}</pre>
-        <p class="muted small">metadata.resourceVersion pins the patch to the version you reviewed: if someone changes the object in the meantime, the API server rejects it.</p>
+        <p class="muted small">{{ t('metadata.resourceVersion pins the patch to the version you reviewed: if someone changes the object in the meantime, the API server rejects it.') }}</p>
       </details>
 
       <div v-if="plan.production" class="prod">
-        <label>This looks like a <strong>production</strong> context. Type <code>{{ action.name }}</code> to confirm:
+        <label>{{ t('This looks like a production context. To confirm, type:') }} <code>{{ action.name }}</code>
           <input v-model="typed" class="mono" autofocus spellcheck="false" />
         </label>
       </div>
 
-      <p v-if="error" class="error">{{ error }} <button @click="replan">Review again</button></p>
+      <p v-if="error" class="error">{{ error }} <button @click="replan">{{ t('Review again') }}</button></p>
 
       <footer>
-        <button @click="emit('close')">Cancel</button>
-        <button class="apply" :disabled="!canApply" @click="apply">{{ busy ? 'Applying…' : 'Apply change' }}</button>
+        <button @click="emit('close')">{{ t('Cancel') }}</button>
+        <button class="apply" :disabled="!canApply" @click="apply">{{ busy ? t('Applying…') : t('Apply change') }}</button>
       </footer>
     </div>
   </div>
