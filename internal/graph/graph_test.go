@@ -199,3 +199,15 @@ func TestEdgeReasonsMerge(t *testing.T) {
 		t.Fatalf("reasons not merged: %q", e.Reason)
 	}
 }
+
+func TestUnreadableKindsAreNotReportedAsProblems(t *testing.T) {
+	in := fixture()
+	in.Pods = nil
+	in.Services = in.Services[:1]
+	in.Unreadable = map[string]bool{"Pod": true}
+	for _, n := range Build(in).Nodes {
+		if n.Kind == "Service" && n.Name == "web" && len(n.Warnings) > 0 {
+			t.Errorf("without pod rights nobody knows whether the selector matches: %+v", n.Warnings)
+		}
+	}
+}

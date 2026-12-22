@@ -13,17 +13,16 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/metadata"
-	"k8s.io/client-go/metadata/metadatainformer"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/tools/clientcmd"
 
 	"kubescope/internal/graph"
+	"kubescope/internal/i18n"
 )
 
 // ContextInfo describes one kubeconfig context.
@@ -61,28 +60,42 @@ func restConfig(contextName string) (*rest.Config, error) {
 
 // Cluster is a live connection to one context, backed by informers so the
 // UI reads from a local cache and gets change notifications for free.
+//
+// With enough rights one view watches the whole cluster. Otherwise every
+// namespace gets its own view, started when it is first opened, holding only
+// the kinds the user may read there.
 type Cluster struct {
-	Context string
-	client  kubernetes.Interface
-	dynamic dynamic.Interface
-	plans   planStore
-	factory informers.SharedInformerFactory
-	meta    metadatainformer.SharedInformerFactory
-	cancel  context.CancelFunc
+	Context  string
+	client   kubernetes.Interface
+	metadata metadata.Interface
+	dynamic  dynamic.Interface
+	plans    planStore
+	ctx      context.Context
+	cancel   context.CancelFunc
+	onChange func()
+
+	// namespaces is nil when the user may not list namespaces.
+	namespaces informers.SharedInformerFactory
+
+	viewMu  sync.Mutex
+	all     *view // set when the whole cluster may be watched
+	perNS   map[string]*view
+	stopped bool
 
 	changedMu sync.Mutex
 	timer     *time.Timer
 }
 
-var secretsGVR = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
-
-// Connect starts informers for the given context and waits for the first
-// sync. onChange is called (debounced) whenever a watched object changes.
+// Connect opens a context, finds out what the user may read and waits for
+// the first sync of what can be watched cluster-wide. onChange is called
+// (debounced) whenever a watched object changes.
 func Connect(ctx context.Context, contextName string, onChange func()) (*Cluster, error) {
 	cfg, err := restConfig(contextName)
 	if err != nil {
 		return nil, err
 	}
+	// The default (5 per second) would make the access checks slow.
+	cfg.QPS, cfg.Burst = 50, 100
 	client, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, err
@@ -97,62 +110,52 @@ func Connect(ctx context.Context, contextName string, onChange func()) (*Cluster
 	}
 	// Fail fast with a clear message instead of waiting on informers.
 	if _, err := client.Discovery().ServerVersion(); err != nil {
-		return nil, fmt.Errorf("cannot reach cluster of context %q: %w", contextName, err)
+		return nil, i18n.Errorf("cannot reach cluster of context %q: %w", contextName, err)
 	}
+	return connect(ctx, contextName, client, metaClient, dyn, onChange)
+}
 
+func connect(ctx context.Context, contextName string, client kubernetes.Interface, metaClient metadata.Interface, dyn dynamic.Interface, onChange func()) (*Cluster, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	c := &Cluster{
-		Context: contextName,
-		client:  client,
-		dynamic: dyn,
-		factory: informers.NewSharedInformerFactory(client, 10*time.Minute),
-		// Secrets: metadata only. Kubescope never downloads secret values.
-		meta:   metadatainformer.NewSharedInformerFactory(metaClient, 10*time.Minute),
-		cancel: cancel,
+		Context:  contextName,
+		client:   client,
+		metadata: metaClient,
+		dynamic:  dyn,
+		ctx:      ctx,
+		cancel:   cancel,
+		onChange: onChange,
+		perNS:    map[string]*view{},
 	}
-
-	handler := cache.ResourceEventHandlerFuncs{
-		AddFunc:    func(any) { c.changed(onChange) },
-		UpdateFunc: func(any, any) { c.changed(onChange) },
-		DeleteFunc: func(any) { c.changed(onChange) },
-	}
-	syncs := []cache.InformerSynced{}
-	for _, inf := range []cache.SharedIndexInformer{
-		c.factory.Core().V1().Namespaces().Informer(),
-		c.factory.Apps().V1().Deployments().Informer(),
-		c.factory.Apps().V1().ReplicaSets().Informer(),
-		c.factory.Apps().V1().StatefulSets().Informer(),
-		c.factory.Apps().V1().DaemonSets().Informer(),
-		c.factory.Core().V1().Pods().Informer(),
-		c.factory.Core().V1().Services().Informer(),
-		c.factory.Networking().V1().Ingresses().Informer(),
-		c.factory.Core().V1().ConfigMaps().Informer(),
-		c.factory.Core().V1().PersistentVolumeClaims().Informer(),
-		c.factory.Core().V1().ServiceAccounts().Informer(),
-		c.meta.ForResource(secretsGVR).Informer(),
-	} {
-		if _, err := inf.AddEventHandler(handler); err != nil {
-			cancel()
-			return nil, err
-		}
-		syncs = append(syncs, inf.HasSynced)
-	}
-	c.factory.Start(ctx.Done())
-	c.meta.Start(ctx.Done())
-
-	syncCtx, syncCancel := context.WithTimeout(ctx, 30*time.Second)
-	defer syncCancel()
-	if !cache.WaitForCacheSync(syncCtx.Done(), syncs...) {
+	denied, err := deniedKinds(ctx, client, metav1.NamespaceAll, append([]watchedKind{namespaceKind}, watchedKinds...))
+	if err != nil {
 		cancel()
-		return nil, fmt.Errorf("timed out loading resources from %q (missing RBAC list/watch rights?)", contextName)
+		return nil, err
+	}
+	if !denied[namespaceKind.kind] {
+		f := informers.NewSharedInformerFactory(client, resync)
+		inf := f.Core().V1().Namespaces().Informer()
+		if err := startAndSync(ctx, map[string]cache.SharedIndexInformer{namespaceKind.kind: inf}, nil,
+			func() { f.Start(ctx.Done()) }); err != nil {
+			cancel()
+			return nil, fmt.Errorf("context %q: %w", contextName, err)
+		}
+		c.namespaces = f
+	}
+	delete(denied, namespaceKind.kind)
+	if len(denied) == 0 {
+		if c.all, err = c.newView(metav1.NamespaceAll, denied); err != nil {
+			c.Close()
+			return nil, fmt.Errorf("context %q: %w", contextName, err)
+		}
 	}
 	return c, nil
 }
 
 // changed coalesces bursts of events (a rollout produces dozens) into one
 // UI refresh.
-func (c *Cluster) changed(onChange func()) {
-	if onChange == nil {
+func (c *Cluster) changed() {
+	if c.onChange == nil {
 		return
 	}
 	c.changedMu.Lock()
@@ -160,19 +163,39 @@ func (c *Cluster) changed(onChange func()) {
 	if c.timer != nil {
 		c.timer.Stop()
 	}
-	c.timer = time.AfterFunc(250*time.Millisecond, onChange)
+	c.timer = time.AfterFunc(250*time.Millisecond, c.onChange)
 }
 
 // Close stops all informers.
 func (c *Cluster) Close() {
-	c.cancel()
-	c.factory.Shutdown()
-	c.meta.Shutdown()
+	c.cancel() // first: it also ends a view that is still syncing
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	c.stopped = true
+	if c.namespaces != nil {
+		c.namespaces.Shutdown()
+	}
+	if c.all != nil {
+		c.all.shutdown()
+	}
+	for _, v := range c.perNS {
+		v.shutdown()
+	}
 }
 
-// Namespaces returns the namespace names, sorted.
+// ClusterWide reports whether everything is watched in the whole cluster.
+func (c *Cluster) ClusterWide() bool { return c.all != nil }
+
+// CanListNamespaces reports whether Namespaces can return anything.
+func (c *Cluster) CanListNamespaces() bool { return c.namespaces != nil }
+
+// Namespaces returns the namespace names, sorted. It is empty (not nil) when
+// the user may not list them.
 func (c *Cluster) Namespaces() ([]string, error) {
-	list, err := c.factory.Core().V1().Namespaces().Lister().List(labels.Everything())
+	if c.namespaces == nil {
+		return []string{}, nil
+	}
+	list, err := c.namespaces.Core().V1().Namespaces().Lister().List(labels.Everything())
 	if err != nil {
 		return nil, err
 	}
@@ -186,45 +209,69 @@ func (c *Cluster) Namespaces() ([]string, error) {
 
 // Graph builds the relationship graph for a namespace from the cache.
 func (c *Cluster) Graph(namespace string) (graph.Graph, error) {
+	v, err := c.view(namespace)
+	if err != nil {
+		return graph.Graph{}, err
+	}
+	in := graph.Input{Namespace: namespace, Unreadable: v.denied}
 	everything := labels.Everything()
-	f := c.factory
-	in := graph.Input{Namespace: namespace}
-	var err error
-	collect := func(e error) {
-		if err == nil {
-			err = e
+	f := v.factory
+	// Never touch the lister of a kind that is not watched: it would only
+	// return an empty list, which is not the same as "there are none".
+	read := func(kind string, list func() error) {
+		if err == nil && !v.denied[kind] {
+			err = list()
 		}
 	}
-
-	var e error
-	in.Deployments, e = f.Apps().V1().Deployments().Lister().Deployments(namespace).List(everything)
-	collect(e)
-	in.ReplicaSets, e = f.Apps().V1().ReplicaSets().Lister().ReplicaSets(namespace).List(everything)
-	collect(e)
-	in.StatefulSets, e = f.Apps().V1().StatefulSets().Lister().StatefulSets(namespace).List(everything)
-	collect(e)
-	in.DaemonSets, e = f.Apps().V1().DaemonSets().Lister().DaemonSets(namespace).List(everything)
-	collect(e)
-	in.Pods, e = f.Core().V1().Pods().Lister().Pods(namespace).List(everything)
-	collect(e)
-	in.Services, e = f.Core().V1().Services().Lister().Services(namespace).List(everything)
-	collect(e)
-	in.Ingresses, e = f.Networking().V1().Ingresses().Lister().Ingresses(namespace).List(everything)
-	collect(e)
-	in.ConfigMaps, e = f.Core().V1().ConfigMaps().Lister().ConfigMaps(namespace).List(everything)
-	collect(e)
-	in.PVCs, e = f.Core().V1().PersistentVolumeClaims().Lister().PersistentVolumeClaims(namespace).List(everything)
-	collect(e)
-	in.ServiceAccounts, e = f.Core().V1().ServiceAccounts().Lister().ServiceAccounts(namespace).List(everything)
-	collect(e)
-
-	secrets, e := c.meta.ForResource(secretsGVR).Lister().ByNamespace(namespace).List(everything)
-	collect(e)
-	for _, s := range secrets {
-		if m, ok := s.(*metav1.PartialObjectMetadata); ok {
-			in.Secrets = append(in.Secrets, m)
+	read("Deployment", func() (e error) {
+		in.Deployments, e = f.Apps().V1().Deployments().Lister().Deployments(namespace).List(everything)
+		return
+	})
+	read("ReplicaSet", func() (e error) {
+		in.ReplicaSets, e = f.Apps().V1().ReplicaSets().Lister().ReplicaSets(namespace).List(everything)
+		return
+	})
+	read("StatefulSet", func() (e error) {
+		in.StatefulSets, e = f.Apps().V1().StatefulSets().Lister().StatefulSets(namespace).List(everything)
+		return
+	})
+	read("DaemonSet", func() (e error) {
+		in.DaemonSets, e = f.Apps().V1().DaemonSets().Lister().DaemonSets(namespace).List(everything)
+		return
+	})
+	read("Pod", func() (e error) {
+		in.Pods, e = f.Core().V1().Pods().Lister().Pods(namespace).List(everything)
+		return
+	})
+	read("Service", func() (e error) {
+		in.Services, e = f.Core().V1().Services().Lister().Services(namespace).List(everything)
+		return
+	})
+	read("Ingress", func() (e error) {
+		in.Ingresses, e = f.Networking().V1().Ingresses().Lister().Ingresses(namespace).List(everything)
+		return
+	})
+	read("ConfigMap", func() (e error) {
+		in.ConfigMaps, e = f.Core().V1().ConfigMaps().Lister().ConfigMaps(namespace).List(everything)
+		return
+	})
+	read("PersistentVolumeClaim", func() (e error) {
+		in.PVCs, e = f.Core().V1().PersistentVolumeClaims().Lister().PersistentVolumeClaims(namespace).List(everything)
+		return
+	})
+	read("ServiceAccount", func() (e error) {
+		in.ServiceAccounts, e = f.Core().V1().ServiceAccounts().Lister().ServiceAccounts(namespace).List(everything)
+		return
+	})
+	read("Secret", func() error {
+		secrets, e := v.meta.ForResource(secretsGVR).Lister().ByNamespace(namespace).List(everything)
+		for _, s := range secrets {
+			if m, ok := s.(*metav1.PartialObjectMetadata); ok {
+				in.Secrets = append(in.Secrets, m)
+			}
 		}
-	}
+		return e
+	})
 	if err != nil {
 		return graph.Graph{}, err
 	}

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { graph } from '../../wailsjs/go/models'
 import { styleFor } from '../lib/kinds'
+import { t } from '../lib/i18n'
 
 const props = defineProps<{ data: graph.Node; selected?: boolean }>()
 
@@ -21,7 +22,7 @@ const level = computed(() => {
     <span class="badge mono">{{ style.short }}</span>
     <div class="text">
       <div class="name" :title="data.name">{{ data.name }}</div>
-      <div class="status">{{ data.missing ? 'does not exist' : data.status || data.kind }}</div>
+      <div class="status">{{ data.missing ? t('does not exist') : data.status || data.kind }}</div>
     </div>
     <span v-if="level !== 'ok'" class="dot" :title="(data.warnings ?? []).map((w) => w.message).join('\n')">!</span>
     <Handle type="source" :position="Position.Right" />

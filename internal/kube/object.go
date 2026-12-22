@@ -1,12 +1,12 @@
 package kube
 
 import (
-	"fmt"
-
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/yaml"
+
+	"kubescope/internal/i18n"
 )
 
 // apiVersions fills in TypeMeta, which objects from an informer cache lack.
@@ -33,13 +33,20 @@ func (c *Cluster) YAML(kind, namespace, name string) (string, error) {
 		return "", err
 	}
 	if kind == "Secret" {
-		return "# Only metadata: Kubescope never loads secret values.\n" + string(out), nil
+		return i18n.T("# Only metadata: Kubescope never loads secret values.\n") + string(out), nil
 	}
 	return string(out), nil
 }
 
 func (c *Cluster) object(kind, ns, name string) (runtime.Object, error) {
-	f := c.factory
+	v, err := c.view(ns)
+	if err != nil {
+		return nil, err
+	}
+	if v.denied[kind] {
+		return nil, i18n.Errorf("you have no list/watch rights on %s in namespace %q", kind, ns)
+	}
+	f := v.factory
 	switch kind {
 	case "Deployment":
 		return f.Apps().V1().Deployments().Lister().Deployments(ns).Get(name)
@@ -62,7 +69,7 @@ func (c *Cluster) object(kind, ns, name string) (runtime.Object, error) {
 	case "ServiceAccount":
 		return f.Core().V1().ServiceAccounts().Lister().ServiceAccounts(ns).Get(name)
 	case "Secret":
-		return c.meta.ForResource(secretsGVR).Lister().ByNamespace(ns).Get(name)
+		return v.meta.ForResource(secretsGVR).Lister().ByNamespace(ns).Get(name)
 	}
-	return nil, fmt.Errorf("unsupported kind %q", kind)
+	return nil, i18n.Errorf("unsupported kind %q", kind)
 }

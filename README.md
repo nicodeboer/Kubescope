@@ -16,7 +16,8 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 
 ## Features
 
-- **Contexts and namespaces** from your own kubeconfig (`KUBECONFIG` or `~/.kube/config`). Kubescope stores no credentials of its own.
+- **Contexts and namespaces** from your own kubeconfig (`KUBECONFIG` or `~/.kube/config`). Kubescope stores no credentials of its own, and logs in the way `kubectl` does, including exec plugins such as `kubelogin`.
+- **Works with limited rights**: Kubescope asks the API server what you may read (`SelfSubjectAccessReview`, the same as `kubectl auth can-i`). Without cluster-wide rights it loads per namespace and skips the kinds you cannot read; without the right to list namespaces you type the name, which is remembered per context. A banner names the kinds that were skipped; lines that depend on them are missing from the graph.
 - **Live relationship graph** per namespace, driven by informers (watch) and debounced to the UI:
   - `owns`: ownerReferences (Deployment → ReplicaSet → Pod)
   - `selects`: Service selector → Pods
@@ -28,13 +29,28 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 - **Details panel**: a plain-language explanation per kind (what it is, which fields matter, common pitfalls), labels, the matching `kubectl` commands (click to copy), events and YAML.
 - **Highlight the whole chain**: select an object and everything it is part of lights up, from Ingress to ConfigMap. The arrows are followed in their direction (with Pods as the pivot), so a shared Secret or ServiceAccount does not light up the entire namespace. **Direct** shows only the immediate neighbours.
 - **Live logs** for pods (Logs tab): follows the stream, container picker, `--previous` for the run before a crash, filter, error/warning colouring, autoscroll that pauses when you scroll up, and the matching `kubectl logs` command. Drag the panel edge to make it wider.
-- **kubectl activity**: the button in the header opens a scrollable panel at the bottom that lists every call Kubescope makes as the equivalent `kubectl` command, with the result (ok or error), the duration and the output (click an entry to expand it). Identical consecutive calls are merged into one entry with a counter; *Clear* empties the list. Drag the separator above the panel to make it taller or shorter; the height is remembered.
+- **kubectl activity**: the button in the header opens a scrollable panel at the bottom that lists every call Kubescope makes as the equivalent `kubectl` command, with the result (ok or error), the duration and the output (click an entry to expand it). Identical consecutive calls are merged into one entry with a counter; *Copy* puts one line on the clipboard, *Clear* empties the list. Drag the separator above the panel to make it taller or shorter; the height is remembered.
 - Click a **line** to see why two objects are related (e.g. `spec.selector app=web matches the pod's labels`).
 - **Read-only by default.** Click `read-only` in the header to enable writes for the current connection; every new connection starts read-only again, and the Go backend enforces this too.
 - **Write actions with a dry-run first**: *scale* (Deployment, StatefulSet) and *rollout restart* (also DaemonSet). Kubescope sends the change as a server-side dry-run and shows the diff, the patch and the equivalent `kubectl` command. Apply sends exactly that patch, pinned to the reviewed `resourceVersion`: if the object changed in the meantime, the API server rejects it and you review again. Warnings for scaling to 0 and for HorizontalPodAutoscalers that would override your replica count.
 - **Production guard**: contexts whose name looks like production (`prod`, `production`, `prd`, `live`) get a red marker, and every change requires typing the object name.
 - Secrets are loaded as metadata only (metadata informer), never with their values.
+- **English and Dutch**: pick the language in the header, left of the theme buttons; the choice is remembered. English is the base language. Kubernetes terms and messages from the cluster stay as they are.
 - **Light, dark and system theme**: the three buttons at the right of the header. *System* follows your OS setting live; the choice is remembered.
+
+## Connection problems
+
+Kubescope uses your kubeconfig as it is. If `kubectl --context <name> get pods -n <namespace>` does not work, sign in first (on AKS: `az login`).
+
+- **"cannot reach cluster"**: the API server did not answer or refused the login. Check the VPN or network and your login.
+- **"not loaded within 30s"**: the login worked, but the first load did not finish. The message names each kind with the error, or says that it is still loading (slow connection or large cluster).
+- **No read rights**: see *Works with limited rights* above. After your rights change (for example after activating a role), switch to another context and back, or restart Kubescope.
+
+The full message is in the *kubectl activity* panel; *Copy* puts it on the clipboard.
+
+## Translations
+
+English is the base language and is written in the code. A new language needs a dictionary in `frontend/src/lib/` (like `nl.ts`), registered in `lib/i18n.ts`, and one in `internal/i18n/` (like `nl.go`), registered in `i18n.go`. The tests fail when a Dutch text is missing.
 
 ## Icon
 
@@ -51,13 +67,16 @@ magick build/appicon.png -define icon:auto-resize=256,128,64,48,32,16 build/wind
 
 ```
 main.go, app.go           Wails app and bound methods (Contexts, Connect, Namespaces, Graph, Details,
-                          StartLogs/StopLogs, SetWritesEnabled, PlanAction/ApplyPlan, Activity/ClearActivity)
+                          StartLogs/StopLogs, SetWritesEnabled, SetLanguage, PlanAction/ApplyPlan, Activity/ClearActivity)
 internal/graph            Relationship engine: pure function, objects in → nodes/edges + warnings out
-internal/kube             kubeconfig, informers, events, YAML from the cache, write actions (dry-run/apply),
-                          log streams, activity log
+internal/kube             kubeconfig, access checks, informers (cluster-wide or per namespace), events,
+                          YAML from the cache, write actions (dry-run/apply), log streams, activity log
 internal/explain          Explanations per kind and kubectl equivalents
+internal/i18n             Translations of the backend texts (nl.go); English is written in the code
 frontend/src              Vue 3 + Vue Flow (graph) + dagre (layout); lib/chain.ts = chain logic,
-                          lib/kinds.ts = kind colours and descriptions, lib/theme.ts = theme
+                          lib/kinds.ts = kind colours and descriptions, lib/theme.ts = theme,
+                          lib/i18n.ts + nl.ts = translations,
+                          lib/activity.ts = copying an activity line
 build/                    App icon (appicon.svg/png, windows/icon.ico) and platform build files
 docs/                     README screenshots (light and dark)
 demo/broken-shop.yaml     Practice scenario with deliberate mistakes
@@ -65,8 +84,8 @@ demo/broken-shop.yaml     Practice scenario with deliberate mistakes
 
 ## Requirements
 
-- Go 1.24+ (go.mod asks for 1.26; with `GOTOOLCHAIN=auto` it is downloaded automatically)
-- Node 20+
+- Go 1.27+ (with an older Go from 1.21 on and `GOTOOLCHAIN=auto` it is downloaded automatically)
+- Node 22.18+ or 24.11+
 - Wails CLI: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
 - Linux: `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` (see `wails doctor`). macOS/Windows: nothing extra.
 
@@ -89,8 +108,8 @@ wails build -tags webkit2_41    # Linux
 Tests:
 
 ```bash
-go test ./...                  # relationship engine, kubectl explanations, write actions, logs, activity log
-(cd frontend && npm test)      # chain logic (vitest)
+go test ./...                  # relationship engine, explanations, access checks, write actions, logs, activity log, translations
+(cd frontend && npm test)      # chain logic and translations (vitest)
 ```
 
 ## CI

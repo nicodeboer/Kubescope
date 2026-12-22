@@ -3,7 +3,11 @@
 // that do what the UI shows.
 package explain
 
-import "fmt"
+import (
+	"fmt"
+
+	"kubescope/internal/i18n"
+)
 
 // KindInfo is a short, plain-language explanation of a resource kind.
 type KindInfo struct {
@@ -106,13 +110,19 @@ func Kind(kind string) KindInfo {
 		info = KindInfo{Summary: "No explanation yet. Try `kubectl explain` for the field documentation."}
 	}
 	info.Kind = kind
-	if info.KeyFields == nil {
-		info.KeyFields = []string{}
-	}
-	if info.Pitfalls == nil {
-		info.Pitfalls = []string{}
-	}
+	info.Summary = i18n.Text(info.Summary)
+	// New slices: the texts in kinds stay English.
+	info.KeyFields = translateAll(info.KeyFields)
+	info.Pitfalls = translateAll(info.Pitfalls)
 	return info
+}
+
+func translateAll(texts []string) []string {
+	out := make([]string, len(texts))
+	for i, s := range texts {
+		out[i] = i18n.Text(s)
+	}
+	return out
 }
 
 var resourceNames = map[string]string{
@@ -158,6 +168,9 @@ func Commands(kind, namespace, name string) []Command {
 		cmds = append(cmds, Command{"What may it do", fmt.Sprintf("kubectl auth can-i --list --as=system:serviceaccount:%s:%s -n %s", namespace, name, namespace)})
 	case "Secret":
 		cmds[0] = Command{"Show metadata (values are base64, handle with care)", "kubectl get " + ref + " -o jsonpath='{.metadata}'"}
+	}
+	for i := range cmds {
+		cmds[i].Label = i18n.Text(cmds[i].Label)
 	}
 	return cmds
 }

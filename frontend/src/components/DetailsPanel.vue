@@ -5,6 +5,7 @@ import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import { kube, type graph, type main } from '../../wailsjs/go/models'
 import { PlanAction } from '../../wailsjs/go/main/App'
 import { edgeStyle, styleFor } from '../lib/kinds'
+import { t } from '../lib/i18n'
 import LogsView from './LogsView.vue'
 import ActionDialog from './ActionDialog.vue'
 
@@ -98,9 +99,9 @@ function label(id: string) {
 <template>
   <aside class="panel">
     <template v-if="edge">
-      <h2><span :style="{ color: edgeStyle[edge.type]?.color }">{{ edgeStyle[edge.type]?.label ?? edge.type }}</span></h2>
+      <h2><span :style="{ color: edgeStyle[edge.type]?.color }">{{ t(edgeStyle[edge.type]?.label ?? edge.type) }}</span></h2>
       <p class="mono">{{ label(edge.source) }} → {{ label(edge.target) }}</p>
-      <h3>Why are these related?</h3>
+      <h3>{{ t('Why are these related?') }}</h3>
       <ul><li v-for="r in edge.reason.split('; ')" :key="r" class="mono">{{ r }}</li></ul>
     </template>
 
@@ -108,12 +109,12 @@ function label(id: string) {
       <div class="title">
         <span class="kind" :style="{ color: styleFor(node.kind).color }">{{ node.kind }}</span>
         <h2>{{ node.name }}</h2>
-        <div class="muted">{{ node.missing ? 'Referenced, but does not exist' : node.status }}</div>
+        <div class="muted">{{ node.missing ? t('Referenced, but does not exist') : node.status }}</div>
       </div>
 
       <nav v-if="hasLogs" class="tabs">
-        <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">Overview</button>
-        <button :class="{ on: tab === 'logs' }" @click="tab = 'logs'">Logs</button>
+        <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">{{ t('Overview') }}</button>
+        <button :class="{ on: tab === 'logs' }" @click="tab = 'logs'">{{ t('Logs') }}</button>
       </nav>
 
       <div v-if="hasLogs && tab === 'logs'" class="logs-wrap">
@@ -123,7 +124,7 @@ function label(id: string) {
       <template v-else>
 
       <section v-if="node.warnings?.length">
-        <h3>What looks wrong</h3>
+        <h3>{{ t('What looks wrong') }}</h3>
         <div v-for="w in node.warnings" :key="w.message" class="warning" :class="w.severity">
           <div>{{ w.message }}</div>
           <div v-if="w.hint" class="hint">{{ w.hint }}</div>
@@ -134,61 +135,61 @@ function label(id: string) {
 
       <template v-if="details">
         <section v-if="details.actions.length && !node.missing" class="actions">
-          <h3>Change</h3>
-          <p v-if="!writesEnabled" class="muted">Read-only. Enable writes in the header to scale or restart.</p>
+          <h3>{{ t('Change') }}</h3>
+          <p v-if="!writesEnabled" class="muted">{{ t('Read-only. Enable writes in the header to scale or restart.') }}</p>
           <template v-else>
             <div v-if="details.actions.includes('scale')" class="row">
-              <label>Replicas <input v-model.number="replicas" type="number" min="0" max="100" /></label>
-              <button :disabled="!!planning" @click="review('scale')">{{ planning === 'scale' ? 'Dry-run…' : 'Review scale…' }}</button>
+              <label>{{ t('Replicas') }} <input v-model.number="replicas" type="number" min="0" max="100" /></label>
+              <button :disabled="!!planning" @click="review('scale')">{{ planning === 'scale' ? 'Dry-run…' : t('Review scale…') }}</button>
             </div>
             <div v-if="details.actions.includes('restart')" class="row">
-              <span class="muted">Replace all pods, one by one</span>
-              <button :disabled="!!planning" @click="review('restart')">{{ planning === 'restart' ? 'Dry-run…' : 'Review restart…' }}</button>
+              <span class="muted">{{ t('Replace all pods, one by one') }}</span>
+              <button :disabled="!!planning" @click="review('restart')">{{ planning === 'restart' ? 'Dry-run…' : t('Review restart…') }}</button>
             </div>
-            <p class="muted small">Every change is dry-run on the API server first: you see the diff and the kubectl command before anything happens.</p>
+            <p class="muted small">{{ t('Every change is dry-run on the API server first: you see the diff and the kubectl command before anything happens.') }}</p>
           </template>
           <p v-if="actionError" class="warning error">{{ actionError }}</p>
         </section>
 
         <section>
-          <h3>What is a {{ node.kind }}?</h3>
+          <h3>{{ t('What is a {kind}?', { kind: node.kind }) }}</h3>
           <p>{{ details.info.summary }}</p>
           <template v-if="details.info.keyFields.length">
-            <h4>Fields that matter</h4>
+            <h4>{{ t('Fields that matter') }}</h4>
             <ul><li v-for="f in details.info.keyFields" :key="f">{{ f }}</li></ul>
           </template>
           <template v-if="details.info.pitfalls.length">
-            <h4>Common pitfalls</h4>
+            <h4>{{ t('Common pitfalls') }}</h4>
             <ul><li v-for="f in details.info.pitfalls" :key="f">{{ f }}</li></ul>
           </template>
         </section>
 
         <section v-if="node.labels && Object.keys(node.labels).length">
-          <h3>Labels</h3>
+          <h3>{{ t('Labels') }}</h3>
           <div class="labels"><code v-for="(v, k) in node.labels" :key="k">{{ k }}={{ v }}</code></div>
         </section>
 
         <section>
-          <h3>Do it yourself with kubectl</h3>
+          <h3>{{ t('Do it yourself with kubectl') }}</h3>
           <div v-for="c in details.commands" :key="c.command" class="cmd">
             <div class="muted">{{ c.label }}</div>
-            <button class="mono" :title="'Copy'" @click="copy(c.command)">
-              {{ copied === c.command ? 'Copied ✓' : c.command }}
+            <button class="mono" :title="t('Copy')" @click="copy(c.command)">
+              {{ copied === c.command ? t('Copied ✓') : c.command }}
             </button>
           </div>
         </section>
 
         <section v-if="!node.missing">
-          <h3>Events</h3>
-          <p v-if="!details.events.length" class="muted">No recent events (events are kept for about an hour).</p>
+          <h3>{{ t('Events') }}</h3>
+          <p v-if="!details.events.length" class="muted">{{ t('No recent events (events are kept for about an hour).') }}</p>
           <div v-for="(e, i) in details.events" :key="i" class="event" :class="{ bad: e.type === 'Warning' }">
-            <strong>{{ e.reason }}</strong> <span class="muted">×{{ e.count }} · {{ e.age }} ago</span>
+            <strong>{{ e.reason }}</strong> <span class="muted">×{{ e.count }} · {{ t('{age} ago', { age: e.age }) }}</span>
             <div>{{ e.message }}</div>
           </div>
         </section>
 
         <section v-if="details.yaml">
-          <h3><button @click="showYaml = !showYaml">{{ showYaml ? 'Hide' : 'Show' }} YAML</button></h3>
+          <h3><button @click="showYaml = !showYaml">{{ showYaml ? t('Hide YAML') : t('Show YAML') }}</button></h3>
           <pre v-if="showYaml">{{ details.yaml }}</pre>
         </section>
       </template>
@@ -196,10 +197,9 @@ function label(id: string) {
     </template>
 
     <template v-else>
-      <h2>Select something</h2>
-      <p class="muted">Click a resource to see what it is, what it is connected to and how to inspect it with kubectl.
-        Click a line to see <em>why</em> two resources are related.</p>
-      <p class="muted">A red border means something is wrong; a dashed box is referenced but does not exist.</p>
+      <h2>{{ t('Select something') }}</h2>
+      <p class="muted">{{ t('Click a resource to see what it is, what it is connected to and how to inspect it with kubectl. Click a line to see why two resources are related.') }}</p>
+      <p class="muted">{{ t('A red border means something is wrong; a dashed box is referenced but does not exist.') }}</p>
     </template>
     <ActionDialog v-if="pending" :action="pending.action" :plan="pending.plan" @close="pending = null" @applied="applied" />
   </aside>
