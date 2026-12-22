@@ -90,6 +90,13 @@ function startLogResize(down: MouseEvent) {
 }
 
 const nodesById = computed(() => new Map((g.value?.nodes ?? []).map((n) => [n.id, n])))
+// Only hidden kinds (usually a ServiceAccount): explain the empty canvas.
+const hiddenOnly = computed(() => {
+  const nodes = g.value?.nodes ?? []
+  return nodes.length && nodes.every((n) => hiddenKinds.value.includes(n.kind))
+    ? [...new Set(nodes.map((n) => n.kind))].join(', ')
+    : ''
+})
 const problems = computed(() => (g.value?.nodes ?? []).filter((n) => n.missing || n.warnings?.length).length)
 
 async function connect() {
@@ -238,6 +245,7 @@ onUnmounted(() => EventsOff('graph:changed'))
           @select-edge="(e) => { selectedEdge = e; selectedNode = null }"
           @clear="selectedNode = null; selectedEdge = null" />
         <p v-if="g && !g.nodes.length" class="empty">{{ t('This namespace is empty.') }}</p>
+        <p v-else-if="hiddenOnly" class="empty">{{ t('Nothing to show: this namespace only has hidden kinds ({kinds}). Click a badge above to show them.', { kinds: hiddenOnly }) }}</p>
       </div>
       <div class="divider" :title="t('Drag to resize')" @mousedown.prevent="startResize" />
       <DetailsPanel :node="selectedNode" :edge="selectedEdge" :nodes-by-id="nodesById" :version="version" :writes-enabled="writesEnabled" @applied="onApplied" />

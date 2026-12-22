@@ -19,7 +19,7 @@ import (
 
 // testCluster connects to a fake API server where allowed decides on access.
 // Like a real one, it refuses lists and watches the user has no rights for.
-func testCluster(t *testing.T, allowed func(ns, resource string) bool) (*Cluster, *fake.Clientset, error) {
+func testCluster(t *testing.T, allowed func(ns, resource string) bool, setup ...func(*fake.Clientset)) (*Cluster, *fake.Clientset, error) {
 	t.Helper()
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "mine"},
@@ -38,6 +38,9 @@ func testCluster(t *testing.T, allowed func(ns, resource string) bool) (*Cluster
 		}
 		return false, nil, nil
 	})
+	for _, s := range setup {
+		s(client)
+	}
 	scheme := metafake.NewTestScheme()
 	if err := metav1.AddMetaToScheme(scheme); err != nil {
 		t.Fatal(err)
@@ -99,6 +102,24 @@ func TestNamespaceRightsOnly(t *testing.T) {
 	}
 	if _, err := c.Graph("other"); err == nil || !strings.Contains(err.Error(), "no read rights") {
 		t.Errorf("graph of a forbidden namespace: %v", err)
+	}
+}
+
+func TestNamespaceListWithoutWatch(t *testing.T) {
+	// The access check refuses namespaces (no watch), but listing them works.
+	c, _, err := testCluster(t, func(ns, _ string) bool { return ns == "mine" }, func(client *fake.Clientset) {
+		client.PrependReactor("list", "namespaces", func(clienttesting.Action) (bool, runtime.Object, error) {
+			return true, &corev1.NamespaceList{Items: []corev1.Namespace{
+				{ObjectMeta: metav1.ObjectMeta{Name: "other"}}, {ObjectMeta: metav1.ObjectMeta{Name: "mine"}},
+			}}, nil
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns, err := c.Namespaces()
+	if err != nil || !c.CanListNamespaces() || !slices.Equal(ns, []string{"mine", "other"}) {
+		t.Errorf("namespaces = %v, %v", ns, err)
 	}
 }
 
