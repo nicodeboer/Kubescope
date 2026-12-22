@@ -1,0 +1,98 @@
+<script setup lang="ts">
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { Activity, ClearActivity } from '../../wailsjs/go/main/App'
+import { EventsOff, EventsOn } from '../../wailsjs/runtime/runtime'
+import type { kube } from '../../wailsjs/go/models'
+
+const emit = defineEmits<{ close: [] }>()
+
+const entries = ref<kube.ActivityEntry[]>([])
+const openIds = ref<number[]>([])
+const list = ref<HTMLElement | null>(null)
+
+function upsert(e: kube.ActivityEntry) {
+  const i = entries.value.findIndex((x) => x.id === e.id)
+  if (i === -1) entries.value.push(e)
+  else entries.value[i] = e
+}
+
+// Follow the newest entry only when the user is already at the bottom.
+function onNew(e: kube.ActivityEntry) {
+  const el = list.value
+  const atBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40
+  upsert(e)
+  if (atBottom) {
+    nextTick(() => {
+      if (list.value) list.value.scrollTop = list.value.scrollHeight
+    })
+  }
+}
+
+function toggle(id: number) {
+  const i = openIds.value.indexOf(id)
+  i === -1 ? openIds.value.push(id) : openIds.value.splice(i, 1)
+}
+
+function time(t: string) {
+  return new Date(t).toLocaleTimeString()
+}
+
+async function clear() {
+  await ClearActivity()
+  entries.value = []
+  openIds.value = []
+}
+
+onMounted(async () => {
+  EventsOn('activity', (e: kube.ActivityEntry) => onNew(e))
+  for (const e of await Activity()) upsert(e)
+  await nextTick()
+  if (list.value) list.value.scrollTop = list.value.scrollHeight
+})
+onUnmounted(() => EventsOff('activity'))
+</script>
+
+<template>
+  <section class="cmdlog">
+    <div class="bar">
+      <strong>kubectl activity</strong>
+      <span class="muted">Every action Kubescope takes, with the kubectl command that does the same</span>
+      <button class="small" :disabled="!entries.length" @click="clear">Clear</button>
+      <button class="small" title="Close" @click="emit('close')">×</button>
+    </div>
+    <div ref="list" class="list">
+      <p v-if="!entries.length" class="muted empty">Nothing yet. Connect to a cluster or open an object to see the commands here.</p>
+      <div v-for="e in entries" :key="e.id" class="row" :class="{ fail: !e.ok }">
+        <button class="head" :title="e.output ? 'Show or hide the output' : ''" @click="e.output && toggle(e.id)">
+          <span class="time">{{ time(e.time) }}</span>
+          <span class="status">{{ e.ok ? 'ok' : 'error' }}</span>
+          <code class="cmd">{{ e.command }}</code>
+          <span class="summary">{{ e.summary }}</span>
+          <span v-if="e.count > 1" class="count">×{{ e.count }}</span>
+          <span class="dur">{{ e.durationMs }} ms</span>
+        </button>
+        <pre v-if="openIds.includes(e.id) && e.output" class="output">{{ e.output }}</pre>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.cmdlog { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+.bar { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); }
+.muted { color: var(--muted); }
+.small { font-size: 12px; padding: 2px 8px; }
+.list { flex: 1; overflow-y: auto; min-height: 0; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.empty { padding: 12px; font-family: inherit; }
+.row { border-bottom: 1px solid var(--border); }
+.head { width: 100%; display: flex; align-items: center; gap: 10px; padding: 5px 12px; border: none; border-radius: 0; background: none; color: var(--text); text-align: left; }
+.head:hover { background: var(--panel-2); }
+.time { color: var(--muted); white-space: nowrap; }
+.status { font-weight: 700; color: var(--ok); white-space: nowrap; }
+.row.fail .status { color: var(--error); }
+.cmd { color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.summary { color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count { color: var(--muted); }
+.dur { color: var(--muted); white-space: nowrap; }
+.output { margin: 0; padding: 8px 12px 8px 28px; max-height: 220px; overflow: auto; background: var(--code-bg); color: var(--text); white-space: pre-wrap; }
+</style>

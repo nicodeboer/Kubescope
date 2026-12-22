@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -15,6 +19,9 @@ import (
 // EventGraphChanged is emitted (debounced) when anything in the cluster
 // changes; the frontend then re-fetches the graph of its namespace.
 const EventGraphChanged = "graph:changed"
+
+// EventActivity is emitted for every entry added to the activity log.
+const EventActivity = "activity"
 
 // App is bound to the frontend: every exported method becomes a typed
 // function in frontend/wailsjs/go/main/App.
@@ -32,9 +39,41 @@ type App struct {
 	logMu     sync.Mutex
 	logCancel context.CancelFunc
 	logSeq    int
+
+	// activity records the kubectl equivalents of what Kubescope does.
+	activity *kube.ActivityLog
+	// planKubectl maps a plan id to the kubectl command it was reviewed as.
+	planMu      sync.Mutex
+	planKubectl map[string]string
 }
 
-func NewApp() *App { return &App{} }
+func NewApp() *App {
+	a := &App{planKubectl: map[string]string{}}
+	a.activity = kube.NewActivityLog(func(e kube.ActivityEntry) {
+		if a.ctx != nil {
+			runtime.EventsEmit(a.ctx, EventActivity, e)
+		}
+	})
+	return a
+}
+
+// record adds one action to the activity log, timed from start.
+func (a *App) record(start time.Time, command string, ok bool, summary, output string) {
+	a.activity.Add(kube.ActivityEntry{
+		Time:       start,
+		Command:    command,
+		OK:         ok,
+		Summary:    summary,
+		Output:     output,
+		DurationMs: time.Since(start).Milliseconds(),
+	})
+}
+
+// Activity returns the kubectl equivalents of the recent actions, oldest first.
+func (a *App) Activity() []kube.ActivityEntry { return a.activity.Entries() }
+
+// ClearActivity empties the activity log.
+func (a *App) ClearActivity() { a.activity.Clear() }
 
 func (a *App) startup(ctx context.Context) { a.ctx = ctx }
 
@@ -71,12 +110,16 @@ type ConnectResult struct {
 
 // Connect switches to a kubeconfig context and starts watching it.
 func (a *App) Connect(contextName string) (ConnectResult, error) {
+	start := time.Now()
+	command := "kubectl config use-context " + contextName
 	c, err := kube.Connect(a.ctx, contextName, func() {
 		runtime.EventsEmit(a.ctx, EventGraphChanged)
 	})
 	if err != nil {
+		a.record(start, command, false, err.Error(), "")
 		return ConnectResult{}, err
 	}
+	a.record(start, command, true, "Connected to context "+contextName, "")
 	a.StopLogs()
 	a.mu.Lock()
 	if a.cluster != nil {
@@ -85,6 +128,9 @@ func (a *App) Connect(contextName string) (ConnectResult, error) {
 	a.cluster = c
 	a.writesEnabled = false // every new connection starts read-only
 	a.mu.Unlock()
+	a.planMu.Lock()
+	a.planKubectl = map[string]string{}
+	a.planMu.Unlock()
 
 	ns, err := c.Namespaces()
 	return ConnectResult{Context: contextName, Namespaces: ns, Production: kube.LooksLikeProduction(contextName)}, err
@@ -96,7 +142,15 @@ func (a *App) Namespaces() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.Namespaces()
+	start := time.Now()
+	const command = "kubectl get namespaces"
+	ns, err := c.Namespaces()
+	if err != nil {
+		a.record(start, command, false, err.Error(), "")
+		return ns, err
+	}
+	a.record(start, command, true, fmt.Sprintf("%d namespaces", len(ns)), strings.Join(ns, "\n"))
+	return ns, nil
 }
 
 // Graph returns the relationship graph of a namespace.
@@ -105,7 +159,25 @@ func (a *App) Graph(namespace string) (graph.Graph, error) {
 	if err != nil {
 		return graph.Graph{}, err
 	}
-	return c.Graph(namespace)
+	start := time.Now()
+	command := fmt.Sprintf("kubectl get deploy,rs,sts,ds,pod,svc,ing,cm,secret,pvc,sa -n %s", namespace)
+	g, err := c.Graph(namespace)
+	if err != nil {
+		a.record(start, command, false, err.Error(), "")
+		return g, err
+	}
+	a.record(start, command, true, fmt.Sprintf("%d objects, %d with problems", len(g.Nodes), problemNodes(g)), "")
+	return g, nil
+}
+
+func problemNodes(g graph.Graph) int {
+	n := 0
+	for _, node := range g.Nodes {
+		if len(node.Warnings) > 0 {
+			n++
+		}
+	}
+	return n
 }
 
 // Details is everything the side panel shows for one object.
@@ -134,11 +206,22 @@ func (a *App) Details(kind, namespace, name string) (Details, error) {
 		return d, err
 	}
 	// A missing object (referenced but not there) has no YAML: not an error.
+	yamlCommand := fmt.Sprintf("kubectl get %s/%s -n %s -o yaml", strings.ToLower(kind), name, namespace)
+	start := time.Now()
 	if y, err := c.YAML(kind, namespace, name); err == nil {
 		d.YAML = y
+		a.record(start, yamlCommand, true, "YAML of "+kind+" "+name, y)
+	} else {
+		a.record(start, yamlCommand, false, err.Error(), "")
 	}
+	eventsCommand := fmt.Sprintf("kubectl get events -n %s --field-selector involvedObject.kind=%s,involvedObject.name=%s -o json", namespace, kind, name)
+	start = time.Now()
 	if ev, err := c.Events(a.ctx, namespace, kind, name); err == nil {
 		d.Events = ev
+		out, _ := json.MarshalIndent(ev, "", "  ")
+		a.record(start, eventsCommand, true, fmt.Sprintf("%d events", len(ev)), string(out))
+	} else {
+		a.record(start, eventsCommand, false, err.Error(), "")
 	}
 	d.Containers = []string{}
 	if kind == "Pod" {
@@ -186,7 +269,10 @@ func (a *App) StartLogs(o kube.LogOptions) (int, error) {
 	if o.TailLines == 0 {
 		o.TailLines = 500
 	}
+	command := logsCommand(o)
+	a.record(time.Now(), command, true, "Log stream started", "")
 	go func() {
+		streamStart := time.Now()
 		err := c.StreamLogs(ctx, o, func(lines []string) {
 			runtime.EventsEmit(a.ctx, EventLogLines, LogLines{Stream: id, Lines: lines})
 		})
@@ -195,8 +281,30 @@ func (a *App) StartLogs(o kube.LogOptions) (int, error) {
 			end.Error = err.Error()
 		}
 		runtime.EventsEmit(a.ctx, EventLogEnd, end)
+		switch {
+		case end.Error != "":
+			a.record(streamStart, command, false, end.Error, "")
+		case ctx.Err() != nil:
+			a.record(streamStart, command, true, "Log stream stopped", "")
+		default:
+			a.record(streamStart, command, true, "Log stream ended", "")
+		}
 	}()
 	return id, nil
+}
+
+// logsCommand is the kubectl command that shows the same log stream.
+func logsCommand(o kube.LogOptions) string {
+	parts := []string{"kubectl", "logs", o.Pod, "-n", o.Namespace}
+	if o.Container != "" {
+		parts = append(parts, "-c", o.Container)
+	}
+	if o.Previous {
+		parts = append(parts, "--previous")
+	} else {
+		parts = append(parts, "-f")
+	}
+	return strings.Join(append(parts, fmt.Sprintf("--tail=%d", o.TailLines)), " ")
 }
 
 // StopLogs stops the current log stream, if any.
@@ -242,7 +350,17 @@ func (a *App) PlanAction(action kube.Action) (kube.Plan, error) {
 	if err != nil {
 		return kube.Plan{}, err
 	}
-	return c.PlanAction(a.ctx, action)
+	start := time.Now()
+	p, err := c.PlanAction(a.ctx, action)
+	if err != nil {
+		a.record(start, fmt.Sprintf("kubectl %s/%s -n %s --dry-run=server", strings.ToLower(action.Kind), action.Name, action.Namespace), false, err.Error(), "")
+		return p, err
+	}
+	a.record(start, p.Kubectl+" --dry-run=server", true, p.Summary, p.Diff)
+	a.planMu.Lock()
+	a.planKubectl[p.PlanID] = p.Kubectl
+	a.planMu.Unlock()
+	return p, nil
 }
 
 // ApplyPlan applies a reviewed plan, exactly as it was dry-run.
@@ -251,5 +369,18 @@ func (a *App) ApplyPlan(planID string) error {
 	if err != nil {
 		return err
 	}
-	return c.ApplyPlan(a.ctx, planID)
+	a.planMu.Lock()
+	command, known := a.planKubectl[planID]
+	delete(a.planKubectl, planID)
+	a.planMu.Unlock()
+	if !known {
+		command = "kubectl (plan " + planID + ")"
+	}
+	start := time.Now()
+	if err := c.ApplyPlan(a.ctx, planID); err != nil {
+		a.record(start, command, false, err.Error(), "")
+		return err
+	}
+	a.record(start, command, true, "Applied", "")
+	return nil
 }

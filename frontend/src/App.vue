@@ -7,6 +7,7 @@ import GraphView from './components/GraphView.vue'
 import type { Highlight } from './lib/chain'
 import DetailsPanel from './components/DetailsPanel.vue'
 import LegendPanel from './components/LegendPanel.vue'
+import CommandLog from './components/CommandLog.vue'
 import { kindStyle } from './lib/kinds'
 import { themePref } from './lib/theme'
 
@@ -27,6 +28,7 @@ const production = ref(false)
 const writesEnabled = ref(false)
 const toast = ref('')
 const showLegend = ref(false)
+const showCommands = ref(false)
 
 async function toggleWrites() {
   try {
@@ -58,6 +60,26 @@ function startResize(down: MouseEvent) {
     localStorage.setItem('kubescope.panelWidth', String(panelWidth.value))
   }
   document.body.style.cursor = 'col-resize'
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up)
+}
+
+// Resizable activity log; the height is remembered between sessions.
+const logHeight = ref(Number(localStorage.getItem('kubescope.logHeight')) || 260)
+function startLogResize(down: MouseEvent) {
+  const startY = down.clientY
+  const startH = logHeight.value
+  const move = (e: MouseEvent) => {
+    const max = Math.max(80, window.innerHeight - 200)
+    logHeight.value = Math.min(max, Math.max(80, startH + startY - e.clientY))
+  }
+  const up = () => {
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up)
+    document.body.style.cursor = ''
+    localStorage.setItem('kubescope.logHeight', String(logHeight.value))
+  }
+  document.body.style.cursor = 'row-resize'
   window.addEventListener('mousemove', move)
   window.addEventListener('mouseup', up)
 }
@@ -141,6 +163,7 @@ onUnmounted(() => EventsOff('graph:changed'))
       <span v-if="production" class="prod" title="The context name looks like production: changes need extra confirmation">production</span>
       <span v-if="problems" class="problems">{{ problems }} problem{{ problems > 1 ? 's' : '' }}</span>
       <span v-if="loading" class="muted">connecting…</span>
+      <button class="cmd-btn" :class="{ on: showCommands }" title="Show the kubectl commands Kubescope runs and their results" @click="showCommands = !showCommands">kubectl activity</button>
       <div class="theme" role="radiogroup" aria-label="Colour theme">
         <button role="radio" :aria-checked="themePref === 'system'" :class="{ on: themePref === 'system' }"
           title="System theme (follows your Mac setting)" @click="themePref = 'system'">
@@ -181,6 +204,8 @@ onUnmounted(() => EventsOff('graph:changed'))
       <div class="divider" title="Drag to resize" @mousedown.prevent="startResize" />
       <DetailsPanel :node="selectedNode" :edge="selectedEdge" :nodes-by-id="nodesById" :version="version" :writes-enabled="writesEnabled" @applied="onApplied" />
     </main>
+    <div v-if="showCommands" class="hdivider" title="Drag to resize" @mousedown.prevent="startLogResize" />
+    <CommandLog v-if="showCommands" class="cmdlog-panel" :style="{ height: logHeight + 'px' }" @close="showCommands = false" />
     <div v-if="toast" class="toast">{{ toast }}</div>
     <LegendPanel v-if="showLegend" @close="showLegend = false" />
   </div>
@@ -209,6 +234,11 @@ label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .chip { padding: 2px 7px; font-size: 11px; font-weight: 700; color: var(--c); border-color: var(--c); }
 .chip.off { opacity: 0.35; border-color: var(--border); }
 .legend-btn { font-size: 12px; font-weight: 700; padding: 2px 9px; }
+.cmd-btn { font-size: 12px; padding: 2px 9px; }
+.cmd-btn.on { background: var(--panel-2); color: var(--accent); }
+.hdivider { flex: none; height: 5px; cursor: row-resize; background: var(--border); }
+.hdivider:hover { background: var(--accent); }
+.cmdlog-panel { flex: none; }
 .theme { margin-left: auto; display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .theme button { display: grid; place-items: center; padding: 4px 7px; border: none; border-radius: 0; background: none; color: var(--muted); }
 .theme button + button { border-left: 1px solid var(--border); }

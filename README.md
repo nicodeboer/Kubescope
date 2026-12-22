@@ -5,7 +5,12 @@
 
 A desktop UI for Kubernetes that shows you not only **what** is running, but also **why** things are connected, and how to do the same with `kubectl`.
 
-![Kubescope](docs/screenshot.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img alt="Kubescope showing the broken demo shop in the light theme" src="docs/screenshot-light.png">
+</picture>
+
+The screenshot follows your GitHub theme. Light: [docs/screenshot-light.png](docs/screenshot-light.png). Dark: [docs/screenshot-dark.png](docs/screenshot-dark.png).
 
 Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/TypeScript frontend in one native binary.
 
@@ -23,6 +28,7 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 - **Details panel**: a plain-language explanation per kind (what it is, which fields matter, common pitfalls), labels, the matching `kubectl` commands (click to copy), events and YAML.
 - **Highlight the whole chain**: select an object and everything it is part of lights up, from Ingress to ConfigMap. The arrows are followed in their direction (with Pods as the pivot), so a shared Secret or ServiceAccount does not light up the entire namespace. **Direct** shows only the immediate neighbours.
 - **Live logs** for pods (Logs tab): follows the stream, container picker, `--previous` for the run before a crash, filter, error/warning colouring, autoscroll that pauses when you scroll up, and the matching `kubectl logs` command. Drag the panel edge to make it wider.
+- **kubectl activity**: the button in the header opens a scrollable panel at the bottom that lists every call Kubescope makes as the equivalent `kubectl` command, with the result (ok or error), the duration and the output (click an entry to expand it). Identical consecutive calls are merged into one entry with a counter; *Clear* empties the list. Drag the separator above the panel to make it taller or shorter; the height is remembered.
 - Click a **line** to see why two objects are related (e.g. `spec.selector app=web matches the pod's labels`).
 - **Read-only by default.** Click `read-only` in the header to enable writes for the current connection; every new connection starts read-only again, and the Go backend enforces this too.
 - **Write actions with a dry-run first**: *scale* (Deployment, StatefulSet) and *rollout restart* (also DaemonSet). Kubescope sends the change as a server-side dry-run and shows the diff, the patch and the equivalent `kubectl` command. Apply sends exactly that patch, pinned to the reviewed `resourceVersion`: if the object changed in the meantime, the API server rejects it and you review again. Warnings for scaling to 0 and for HorizontalPodAutoscalers that would override your replica count.
@@ -30,14 +36,30 @@ Built with [Wails v2](https://wails.io): a Go backend (client-go) and a Vue 3/Ty
 - Secrets are loaded as metadata only (metadata informer), never with their values.
 - **Light, dark and system theme**: the three buttons at the right of the header. *System* follows your OS setting live; the choice is remembered.
 
+## Icon
+
+The source is `build/appicon.svg`. To regenerate the PNG and the Windows icon after changing it, run from the project root:
+
+```bash
+magick -background none -density 192 build/appicon.svg -resize 1024x1024 build/appicon.png
+magick build/appicon.png -define icon:auto-resize=256,128,64,48,32,16 build/windows/icon.ico
+```
+
+`wails build` turns `build/appicon.png` into the macOS `.icns` automatically. The browser favicon is `frontend/public/favicon.svg`, which is a copy of the same design.
+
 ## Project layout
 
 ```
-main.go, app.go           Wails app and bound methods (Contexts, Connect, Graph, Details)
+main.go, app.go           Wails app and bound methods (Contexts, Connect, Namespaces, Graph, Details,
+                          StartLogs/StopLogs, SetWritesEnabled, PlanAction/ApplyPlan, Activity/ClearActivity)
 internal/graph            Relationship engine: pure function, objects in → nodes/edges + warnings out
-internal/kube             kubeconfig, informers, events, YAML from the cache
+internal/kube             kubeconfig, informers, events, YAML from the cache, write actions (dry-run/apply),
+                          log streams, activity log
 internal/explain          Explanations per kind and kubectl equivalents
-frontend/src              Vue 3 + Vue Flow (graph) + dagre (layout); lib/chain.ts = chain logic
+frontend/src              Vue 3 + Vue Flow (graph) + dagre (layout); lib/chain.ts = chain logic,
+                          lib/kinds.ts = kind colours and descriptions, lib/theme.ts = theme
+build/                    App icon (appicon.svg/png, windows/icon.ico) and platform build files
+docs/                     README screenshots (light and dark)
 demo/broken-shop.yaml     Practice scenario with deliberate mistakes
 ```
 
@@ -67,7 +89,7 @@ wails build -tags webkit2_41    # Linux
 Tests:
 
 ```bash
-go test ./...                  # relationship engine, kubectl explanations
+go test ./...                  # relationship engine, kubectl explanations, write actions, logs, activity log
 (cd frontend && npm test)      # chain logic (vitest)
 ```
 
@@ -82,7 +104,7 @@ A separate *Security* workflow runs CodeQL (Go, TypeScript/JavaScript and GitHub
 First set `productVersion` in `wails.json` to the new version (it ends up in the app metadata; the CI does not take it from the tag). Then push a version tag, or create a release with a new `v*` tag in the GitHub UI:
 
 ```bash
-git tag -a v0.2.0 -m "Kubescope v0.2.0" && git push origin v0.2.0
+git tag -a vX.Y.Z -m "Kubescope vX.Y.Z" && git push origin vX.Y.Z
 ```
 
 The CI then builds all three platforms and attaches the packages and `SHA256SUMS` to the release. If a tag build did not start, run the *CI* workflow manually on the tag (Actions → CI → Run workflow).
