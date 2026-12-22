@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -76,6 +77,9 @@ type Cluster struct {
 
 var secretsGVR = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
 
+// syncTimeout bounds the first load of all resources.
+var syncTimeout = 30 * time.Second
+
 // Connect starts informers for the given context and waits for the first
 // sync. onChange is called (debounced) whenever a watched object changes.
 func Connect(ctx context.Context, contextName string, onChange func()) (*Cluster, error) {
@@ -116,35 +120,66 @@ func Connect(ctx context.Context, contextName string, onChange func()) (*Cluster
 		UpdateFunc: func(any, any) { c.changed(onChange) },
 		DeleteFunc: func(any) { c.changed(onChange) },
 	}
-	syncs := []cache.InformerSynced{}
-	for _, inf := range []cache.SharedIndexInformer{
-		c.factory.Core().V1().Namespaces().Informer(),
-		c.factory.Apps().V1().Deployments().Informer(),
-		c.factory.Apps().V1().ReplicaSets().Informer(),
-		c.factory.Apps().V1().StatefulSets().Informer(),
-		c.factory.Apps().V1().DaemonSets().Informer(),
-		c.factory.Core().V1().Pods().Informer(),
-		c.factory.Core().V1().Services().Informer(),
-		c.factory.Networking().V1().Ingresses().Informer(),
-		c.factory.Core().V1().ConfigMaps().Informer(),
-		c.factory.Core().V1().PersistentVolumeClaims().Informer(),
-		c.factory.Core().V1().ServiceAccounts().Informer(),
-		c.meta.ForResource(secretsGVR).Informer(),
-	} {
-		if _, err := inf.AddEventHandler(handler); err != nil {
+	informers := []struct {
+		resource string
+		informer cache.SharedIndexInformer
+	}{
+		{"namespaces", c.factory.Core().V1().Namespaces().Informer()},
+		{"deployments", c.factory.Apps().V1().Deployments().Informer()},
+		{"replicasets", c.factory.Apps().V1().ReplicaSets().Informer()},
+		{"statefulsets", c.factory.Apps().V1().StatefulSets().Informer()},
+		{"daemonsets", c.factory.Apps().V1().DaemonSets().Informer()},
+		{"pods", c.factory.Core().V1().Pods().Informer()},
+		{"services", c.factory.Core().V1().Services().Informer()},
+		{"ingresses", c.factory.Networking().V1().Ingresses().Informer()},
+		{"configmaps", c.factory.Core().V1().ConfigMaps().Informer()},
+		{"persistentvolumeclaims", c.factory.Core().V1().PersistentVolumeClaims().Informer()},
+		{"serviceaccounts", c.factory.Core().V1().ServiceAccounts().Informer()},
+		{"secrets", c.meta.ForResource(secretsGVR).Informer()},
+	}
+	// client-go only logs list/watch errors, which a desktop app never shows:
+	// keep the last one per resource to explain a failed connect.
+	var errMu sync.Mutex
+	lastErr := map[string]error{}
+	syncs := make([]cache.InformerSynced, 0, len(informers))
+	for _, i := range informers {
+		if _, err := i.informer.AddEventHandler(handler); err != nil {
 			cancel()
 			return nil, err
 		}
-		syncs = append(syncs, inf.HasSynced)
+		if err := i.informer.SetWatchErrorHandler(func(r *cache.Reflector, err error) {
+			errMu.Lock()
+			lastErr[i.resource] = err
+			errMu.Unlock()
+			cache.DefaultWatchErrorHandler(ctx, r, err)
+		}); err != nil {
+			cancel()
+			return nil, err
+		}
+		syncs = append(syncs, i.informer.HasSynced)
 	}
 	c.factory.Start(ctx.Done())
 	c.meta.Start(ctx.Done())
 
-	syncCtx, syncCancel := context.WithTimeout(ctx, 30*time.Second)
+	syncCtx, syncCancel := context.WithTimeout(ctx, syncTimeout)
 	defer syncCancel()
 	if !cache.WaitForCacheSync(syncCtx.Done(), syncs...) {
+		var failed []string
+		errMu.Lock()
+		for _, i := range informers {
+			if i.informer.HasSynced() {
+				continue
+			}
+			reason := "still loading (slow connection or very large cluster?)"
+			if e := lastErr[i.resource]; e != nil {
+				reason = e.Error()
+			}
+			failed = append(failed, i.resource+": "+reason)
+		}
+		errMu.Unlock()
 		cancel()
-		return nil, fmt.Errorf("timed out loading resources from %q (missing RBAC list/watch rights?)", contextName)
+		return nil, fmt.Errorf("timed out after %s loading resources from %q:\n%s",
+			syncTimeout, contextName, strings.Join(failed, "\n"))
 	}
 	return c, nil
 }
